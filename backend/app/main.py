@@ -1,0 +1,70 @@
+from fastapi import FastAPI
+
+from app.core.config import settings
+from app.db.database import Base, engine
+
+from app.models import (
+    User, 
+    OTPVerification,
+    Resume,
+    Profile,
+    ProfileSkill,
+    Experience,
+    Education,
+    Project,
+    Certification,
+    Achievement,
+
+    GitHubProfile,
+    GitHubRepository,
+    LinkedInProfile,
+    PortfolioProfile,
+
+    InterviewSession,
+    InterviewQuestion,
+    InterviewAnswer,
+    IntegrityEvent,
+
+    Job,
+    SavedJob,
+)
+
+from app.api.routes.health import router as health_router
+from app.api.routes.auth import router as auth_router
+from app.api.routes.resume import router as resume_router
+from app.api.routes.profile import router as profile_router
+from app.api.routes.github import router as github_router
+from app.api.routes.linkedin import router as linkedin_router
+from app.api.routes.portfolio import router as portfolio_router
+from app.api.routes.interview import router as interview_router
+from app.api.routes.jobs import router as jobs_router
+
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    version="1.0.0",
+)
+
+
+@app.on_event("startup")
+def startup():
+    Base.metadata.create_all(bind=engine)
+
+
+app.include_router(health_router)
+app.include_router(auth_router)
+app.include_router(resume_router)
+app.include_router(profile_router)
+app.include_router(github_router)
+app.include_router(linkedin_router)
+app.include_router(portfolio_router)
+app.include_router(interview_router)
+app.include_router(jobs_router)
+
+
+@app.get("/")
+def root():
+    return {
+        "message": "Welcome to RojgarX API",
+        "status": "running",
+    }

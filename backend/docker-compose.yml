@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: rojgarx-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: rojgarx
+      POSTGRES_USER: rojgarx_user
+      POSTGRES_PASSWORD: rojgarx_password
+
+    ports:
+      - "5434:5432"
+
+    volumes:
+      - rojgarx_postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rojgarx_user -d rojgarx"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  rojgarx_postgres_data:

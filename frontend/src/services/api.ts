@@ -1,0 +1,390 @@
+import axios from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const API_BASE_URL = 'http://40.40.25.80:8000';
+
+export const api = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 30000,
+  headers: {
+    Accept: 'application/json',
+  },
+});
+
+// JWT automatically
+api.interceptors.request.use(
+  async (config) => {
+    const token = await AsyncStorage.getItem('access_token');
+
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    return config;
+  },
+  (error) => {
+    return Promise.reject(error);
+  }
+);
+
+/* =========================================================
+   INTERVIEW TYPES
+========================================================= */
+
+export interface InterviewQuestion {
+  id: string;
+  question_number: number;
+  category: string;
+  difficulty: string;
+  question_text: string;
+  skill: string;
+  project: string | null;
+  expected_concepts: string[];
+  is_follow_up: boolean;
+  asked_at?: string;
+  answered_at?: string | null;
+}
+
+export interface InterviewSession {
+  id: string;
+  status: string;
+  room_name: string | null;
+  current_question_number: number;
+  total_questions: number;
+  current_category: string;
+}
+
+/* =========================================================
+   START INTERVIEW
+========================================================= */
+
+export const startInterview = async () => {
+  const response = await api.post('/interview/start');
+
+  return response.data;
+};
+
+/* =========================================================
+   GET CURRENT QUESTION
+========================================================= */
+
+export const getCurrentQuestion = async (sessionId: string) => {
+  const response = await api.get(
+    `/interview/${sessionId}/current-question`
+  );
+
+  return response.data;
+};
+
+/* =========================================================
+   SUBMIT ANSWER
+========================================================= */
+
+export const submitInterviewAnswer = async (
+  sessionId: string,
+  questionId: string,
+  transcript: string,
+  responseDurationSeconds: number
+) => {
+  const response = await api.post(
+    `/interview/${sessionId}/answer`,
+    {
+      question_id: questionId,
+      transcript,
+      response_duration_seconds: responseDurationSeconds,
+    }
+  );
+
+  return response.data;
+};
+
+/* =========================================================
+   GET FINAL RESULT
+========================================================= */
+
+export const getInterviewResult = async (sessionId: string) => {
+  const response = await api.get(
+    `/interview/${sessionId}/result`
+  );
+
+  console.log(
+    '========== FINAL RESULT API =========='
+  );
+
+  console.log(
+    JSON.stringify(response.data, null, 2)
+  );
+
+  console.log(
+    '======================================'
+  );
+
+  return response.data;
+};
+
+export const getInterviewHistory = async () => {
+  const response = await api.get('/interview/history/all');
+
+  return response.data;
+};
+
+
+/* =========================================================
+   INTERVIEW INTEGRITY / CHEATING EVENTS
+========================================================= */
+
+export type IntegrityEventType =
+  | 'APP_BACKGROUND'
+  | 'WINDOW_FOCUS_LOST'
+  | 'CAMERA_DISABLED'
+  | 'CAMERA_PERMISSION_LOST'
+  | 'CAMERA_ERROR'
+  | 'CAMERA_RESTORED'
+  | 'MIC_DISABLED'
+  | 'MIC_PERMISSION_LOST'
+  | 'RECORDING_INTERRUPTED'
+  | 'FACE_NOT_DETECTED'
+  | 'FACE_REAPPEARED'
+  | 'MULTIPLE_FACES'
+  | 'FACE_SWITCHED';
+
+export interface IntegrityEventRequest {
+  event_type: IntegrityEventType;
+  description?: string;
+  duration_seconds?: number;
+  metadata?: Record<string, any>;
+}
+
+export interface IntegrityEventResponse {
+  accepted: boolean;
+  duplicate: boolean;
+  warning_issued: boolean;
+  warning_count: number;
+  penalty: number;
+  total_penalty: number;
+  integrity_score: number;
+  action: 'continue' | 'warning' | 'terminate';
+  event_type: string;
+  severity: string;
+  message: string;
+}
+
+export const recordIntegrityEvent = async (
+  sessionId: string,
+  event: IntegrityEventRequest
+): Promise<IntegrityEventResponse> => {
+  const response = await api.post(
+    `/interview/${sessionId}/integrity-event`,
+    {
+      event_type: event.event_type,
+      description: event.description,
+      duration_seconds: event.duration_seconds,
+      metadata: event.metadata,
+    }
+  );
+
+  console.log(
+    '========== INTEGRITY EVENT =========='
+  );
+
+  console.log(
+    JSON.stringify(response.data, null, 2)
+  );
+
+  console.log(
+    '====================================='
+  );
+
+  return response.data;
+};
+
+
+/* =========================================================
+   AUDIO TRANSCRIPTION
+========================================================= */
+
+export const transcribeInterviewAudio = async (
+  audioUri: string
+) => {
+  if (!audioUri) {
+    throw new Error('Audio URI is missing.');
+  }
+
+  const fileName = `interview-${Date.now()}.m4a`;
+
+  const formData = new FormData();
+
+  formData.append(
+    'audio',
+    {
+      uri: audioUri,
+      name: fileName,
+      type: 'audio/m4a',
+    } as any
+  );
+
+  console.log('🎧 AUDIO UPLOAD');
+  console.log('URI:', audioUri);
+  console.log('File:', fileName);
+  console.log('Type:', 'audio/m4a');
+
+  try {
+    const response = await api.post(
+      '/interview/transcribe',
+      formData,
+      {
+        /*
+         * IMPORTANT:
+         * Do not manually set Content-Type.
+         *
+         * React Native / Axios will generate the
+         * multipart boundary automatically.
+         */
+        transformRequest: [
+          (data) => data,
+        ],
+      }
+    );
+
+    console.log(
+      '📝 TRANSCRIPTION RESPONSE:',
+      JSON.stringify(
+        response.data,
+        null,
+        2
+      )
+    );
+
+    return response.data;
+
+  } catch (error: any) {
+
+    /*
+     * Keep the original Axios error intact.
+     *
+     * The retry layer in InterviewSessionScreen
+     * decides whether this is recoverable.
+     */
+
+    const normalizedError = {
+      code: error?.code,
+      message: error?.message,
+      status: error?.response?.status,
+      data: error?.response?.data,
+    };
+
+    /*
+     * Do NOT console.error here.
+     *
+     * A temporary ERR_NETWORK can be recovered by
+     * the retry mechanism and should not look like
+     * a production failure when retry succeeds.
+     */
+
+    throw Object.assign(
+      error instanceof Error
+        ? error
+        : new Error(
+            error?.message ||
+            'Transcription request failed.'
+          ),
+      {
+        code: error?.code,
+        response: error?.response,
+        normalizedError,
+      }
+    );
+  }
+};
+
+/* =========================================================
+   JOBS TYPES & API
+========================================================= */
+
+export type WorkMode = 'remote' | 'hybrid' | 'onsite';
+export type EmploymentType = 'full_time' | 'part_time' | 'internship' | 'contract';
+export type JobFilterChip = 'All' | 'For You' | 'Remote' | 'On-site';
+
+export interface JobItem {
+  id: string;
+  title: string;
+  company_name: string;
+  company_logo_url: string | null;
+  description: string;
+  location: string | null;
+  work_mode: WorkMode | string;
+  employment_type: EmploymentType | string;
+  salary_min: number | null;
+  salary_max: number | null;
+  salary_currency: string;
+  required_skills: string[];
+  experience_min: number | null;
+  experience_max: number | null;
+  application_url: string;
+  source: string;
+  is_active: boolean;
+  posted_at: string;
+  match_percentage?: number;
+  matched_skills?: string[];
+  missing_skills?: string[];
+  is_saved?: boolean;
+}
+
+export interface JobListApiResponse {
+  items: JobItem[];
+  total: number;
+  page: number;
+  limit: number;
+  has_next: boolean;
+}
+
+export interface FetchJobsParams {
+  search?: string;
+  chip?: JobFilterChip;
+  page?: number;
+  limit?: number;
+}
+
+export const getRecommendedJobs = async (params: {
+  search?: string;
+  category?: 'all' | 'remote' | 'onsite' | 'hybrid';
+  page?: number;
+  limit?: number;
+} = {}): Promise<JobListApiResponse> => {
+  const response = await api.get('/jobs/recommended', {
+    params: {
+      ...(params.search?.trim() ? { search: params.search.trim() } : {}),
+      category: params.category ?? 'all',
+      page: params.page ?? 1,
+      limit: params.limit ?? 10,
+    },
+  });
+  return response.data;
+};
+
+export const getAllJobs = async (params: {
+  search?: string;
+  category?: 'all' | 'remote' | 'onsite' | 'hybrid';
+  page?: number;
+  limit?: number;
+} = {}): Promise<JobListApiResponse> => {
+  const response = await api.get('/jobs', {
+    params: {
+      ...(params.search?.trim() ? { search: params.search.trim() } : {}),
+      category: params.category ?? 'all',
+      page: params.page ?? 1,
+      limit: params.limit ?? 10,
+    },
+  });
+  return response.data;
+};
+
+export const saveJob = async (jobId: string) => {
+  const response = await api.post(`/jobs/${jobId}/save`);
+  return response.data;
+};
+
+export const unsaveJob = async (jobId: string) => {
+  const response = await api.delete(`/jobs/${jobId}/save`);
+  return response.data;
+};
