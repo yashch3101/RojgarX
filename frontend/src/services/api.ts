@@ -1,7 +1,7 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const API_BASE_URL = 'http://40.40.25.80:8000';
+const API_BASE_URL = 'http://10.191.91.6:8000';
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -330,6 +330,12 @@ export interface JobItem {
   is_saved?: boolean;
 }
 
+export interface AdvancedJobFilters {
+  employment_type?: EmploymentType;
+  min_salary?: number;
+  max_experience?: number;
+}
+
 export interface JobListApiResponse {
   items: JobItem[];
   total: number;
@@ -348,6 +354,9 @@ export interface FetchJobsParams {
 export const getRecommendedJobs = async (params: {
   search?: string;
   category?: 'all' | 'remote' | 'onsite' | 'hybrid';
+  employment_type?: EmploymentType;
+  min_salary?: number;
+  max_experience?: number;
   page?: number;
   limit?: number;
 } = {}): Promise<JobListApiResponse> => {
@@ -355,6 +364,9 @@ export const getRecommendedJobs = async (params: {
     params: {
       ...(params.search?.trim() ? { search: params.search.trim() } : {}),
       category: params.category ?? 'all',
+      ...(params.employment_type ? { employment_type: params.employment_type } : {}),
+      ...(params.min_salary !== undefined ? { min_salary: params.min_salary } : {}),
+      ...(params.max_experience !== undefined ? { max_experience: params.max_experience } : {}),
       page: params.page ?? 1,
       limit: params.limit ?? 10,
     },
@@ -365,6 +377,9 @@ export const getRecommendedJobs = async (params: {
 export const getAllJobs = async (params: {
   search?: string;
   category?: 'all' | 'remote' | 'onsite' | 'hybrid';
+  employment_type?: EmploymentType;
+  min_salary?: number;
+  max_experience?: number;
   page?: number;
   limit?: number;
 } = {}): Promise<JobListApiResponse> => {
@@ -372,6 +387,9 @@ export const getAllJobs = async (params: {
     params: {
       ...(params.search?.trim() ? { search: params.search.trim() } : {}),
       category: params.category ?? 'all',
+      ...(params.employment_type ? { employment_type: params.employment_type } : {}),
+      ...(params.min_salary !== undefined ? { min_salary: params.min_salary } : {}),
+      ...(params.max_experience !== undefined ? { max_experience: params.max_experience } : {}),
       page: params.page ?? 1,
       limit: params.limit ?? 10,
     },
@@ -386,5 +404,59 @@ export const saveJob = async (jobId: string) => {
 
 export const unsaveJob = async (jobId: string) => {
   const response = await api.delete(`/jobs/${jobId}/save`);
+  return response.data;
+};
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  notif_type: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface NotificationListResponse {
+  unread_count: number;
+  items: NotificationItem[];
+}
+
+export const getNotifications = async (limit = 20): Promise<NotificationListResponse> => {
+  const response = await api.get('/notifications', { params: { limit } });
+  return response.data;
+};
+
+export const markNotificationRead = async (notificationId: string) => {
+  const response = await api.patch(`/notifications/${notificationId}/read`);
+  return response.data;
+};
+
+export const markAllNotificationsRead = async () => {
+  const response = await api.post('/notifications/read-all');
+  return response.data;
+};
+
+export const registerPushToken = async (expoPushToken: string) => {
+  const response = await api.post('/notifications/register-token', {
+    expo_push_token: expoPushToken,
+  });
+  return response.data;
+};
+
+export const getJobDetails = async (jobId: string): Promise<JobItem> => {
+  const response = await api.get(`/jobs/${jobId}`);
+  return response.data;
+};
+
+export const getSavedJobs = async (params: {
+  page?: number;
+  limit?: number;
+} = {}): Promise<JobListApiResponse> => {
+  const response = await api.get('/jobs/saved/list', {
+    params: {
+      page: params.page ?? 1,
+      limit: params.limit ?? 20,
+    },
+  });
   return response.data;
 };

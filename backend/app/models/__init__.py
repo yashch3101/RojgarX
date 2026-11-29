@@ -21,6 +21,7 @@ from app.models.interview import (
     IntegrityEvent,
 )
 from app.models.job import Job, SavedJob
+from app.models.notification import Notification
 
 
 __all__ = [
@@ -44,4 +45,5 @@ __all__ = [
     "IntegrityEvent",
     "Job",
     "SavedJob",
+    "Notification",
 ]

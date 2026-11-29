@@ -25,7 +25,8 @@
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "android.permission.CAMERA"
       ],
-      "package": "com.anonymous.RojgarX"
+      "package": "com.anonymous.RojgarX",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -33,6 +34,7 @@
     "plugins": [
       "expo-audio",
       "expo-asset",
+      "expo-notifications",
       [
         "expo-camera",
         {
@@ -40,6 +42,12 @@
           "cameraPermissionText": "RojgarX needs camera access for interview integrity monitoring."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7a444ca7-3482-4fe9-8866-b6577dc0fcad"
+      }
+    },
+    "owner": "yash_ch_3129"
   }
 }

@@ -7,7 +7,13 @@ interface RecommendedJobsProps {
   jobs?: JobItem[];
   loading?: boolean;
   onToggleSave?: (job: JobItem) => void;
-  onViewAll?: () => void;
+  onPressJob?: (job: JobItem) => void;
+  onViewAllRecommended?: () => void;
+  onViewAllJobs?: () => void;
+  isShowingAllRecommended?: boolean;
+  isShowingAllJobs?: boolean;
+  hasMore?: boolean;
+  onLoadMore?: () => void;
 }
 
 const DEFAULT_LOGO = 'https://img.icons8.com/color/96/briefcase.png';
@@ -55,17 +61,29 @@ const RecommendedJobs: React.FC<RecommendedJobsProps> = ({
   jobs = [],
   loading = false,
   onToggleSave = () => {},
-  onViewAll = () => {},
+  onPressJob = () => {},
+  onViewAllRecommended = () => {},
+  onViewAllJobs = () => {},
+  isShowingAllRecommended = false,
+  isShowingAllJobs = false,
+  hasMore = false,
+  onLoadMore = () => {},
 }) => {
   const safeJobs = Array.isArray(jobs) ? jobs : [];
 
   return (
     <View style={styles.container}>
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Recommended for You</Text>
-        <TouchableOpacity onPress={onViewAll}>
-          <Text style={styles.viewAllText}>View all</Text>
-        </TouchableOpacity>
+        <Text style={styles.sectionTitle}>
+          {isShowingAllJobs ? 'All Jobs' : 'Recommended for You'}
+        </Text>
+        {!isShowingAllJobs && (
+          <TouchableOpacity onPress={onViewAllRecommended}>
+            <Text style={styles.viewAllText}>
+              {isShowingAllRecommended ? 'Show less' : 'View all'}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {loading ? (
@@ -95,7 +113,12 @@ const RecommendedJobs: React.FC<RecommendedJobsProps> = ({
             ];
 
             return (
-              <View key={job.id} style={styles.card}>
+              <TouchableOpacity
+                key={job.id}
+                style={styles.card}
+                activeOpacity={0.82}
+                onPress={() => onPressJob(job)}
+              >
                 <View style={styles.logoContainer}>
                   <Image
                     source={{ uri: job.company_logo_url || DEFAULT_LOGO }}
@@ -127,7 +150,10 @@ const RecommendedJobs: React.FC<RecommendedJobsProps> = ({
                       </Text>
                     </View>
 
-                    <TouchableOpacity onPress={() => onToggleSave(job)}>
+                    <TouchableOpacity
+                      onPress={() => onToggleSave(job)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
                       <Ionicons
                         name={job.is_saved ? 'bookmark' : 'bookmark-outline'}
                         size={20}
@@ -159,15 +185,27 @@ const RecommendedJobs: React.FC<RecommendedJobsProps> = ({
                     ))}
                   </View>
                 </View>
-              </View>
+              </TouchableOpacity>
             );
           })}
         </View>
       )}
 
-      <TouchableOpacity style={styles.viewAllBtn} onPress={onViewAll}>
-        <Text style={styles.viewAllBtnText}>View all jobs</Text>
-        <Ionicons name="arrow-forward" size={18} color="#FF6B00" />
+      {hasMore && (
+        <TouchableOpacity style={styles.loadMoreBtn} onPress={onLoadMore}>
+          <Text style={styles.loadMoreText}>Load more</Text>
+        </TouchableOpacity>
+      )}
+
+      <TouchableOpacity style={styles.viewAllBtn} onPress={onViewAllJobs}>
+        <Text style={styles.viewAllBtnText}>
+          {isShowingAllJobs ? 'Back to recommended' : 'View all jobs'}
+        </Text>
+        <Ionicons
+          name={isShowingAllJobs ? 'arrow-back' : 'arrow-forward'}
+          size={18}
+          color="#FF6B00"
+        />
       </TouchableOpacity>
     </View>
   );
@@ -196,7 +234,9 @@ const styles = StyleSheet.create({
   tagsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   tag: { backgroundColor: '#1E293B', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
   tagText: { fontSize: 11, color: '#94A3B8', fontWeight: '500' },
-  viewAllBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: 'transparent', borderWidth: 1, borderColor: '#1E293B', borderRadius: 16, paddingVertical: 14, marginTop: 20, gap: 8 },
+  loadMoreBtn: { alignItems: 'center', backgroundColor: '#0E1629', borderWidth: 1, borderColor: '#1E293B', borderRadius: 16, paddingVertical: 12, marginTop: 16 },
+  loadMoreText: { color: '#94A3B8', fontSize: 14, fontWeight: '600' },
+  viewAllBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: 'transparent', borderWidth: 1, borderColor: '#1E293B', borderRadius: 16, paddingVertical: 14, marginTop: 14, gap: 8 },
   viewAllBtnText: { color: '#FF6B00', fontSize: 15, fontWeight: '600' },
 });
 

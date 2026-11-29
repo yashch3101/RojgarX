@@ -48,3 +48,9 @@ class User(Base):
         onupdate=func.now(),
         nullable=False,
     )
+
+    expo_push_token: Mapped[str | None] = mapped_column(
+        String(255), 
+        nullable=True, 
+        index=True
+    )

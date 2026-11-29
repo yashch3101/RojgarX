@@ -38,6 +38,7 @@ from app.api.routes.linkedin import router as linkedin_router
 from app.api.routes.portfolio import router as portfolio_router
 from app.api.routes.interview import router as interview_router
 from app.api.routes.jobs import router as jobs_router
+from app.api.routes.notifications import router as notifications_router
 
 
 app = FastAPI(
@@ -60,6 +61,7 @@ app.include_router(linkedin_router)
 app.include_router(portfolio_router)
 app.include_router(interview_router)
 app.include_router(jobs_router)
+app.include_router(notifications_router)
 
 
 @app.get("/")

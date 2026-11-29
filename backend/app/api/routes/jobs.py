@@ -133,6 +133,14 @@ def get_jobs(
         default=None,
         pattern="^(full_time|part_time|internship|contract)$",
     ),
+    min_salary: int | None = Query(
+        default=None,
+        ge=0,
+    ),
+    max_experience: int | None = Query(
+        default=None,
+        ge=0,
+    ),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=10, ge=1, le=50),
     db: Session = Depends(get_db),
@@ -141,6 +149,17 @@ def get_jobs(
     Get active jobs with search, category filters and pagination.
     """
     query = get_active_jobs_query(db)
+
+    if min_salary is not None:
+        query = query.filter(
+            ((Job.salary_max.isnot(None)) & (Job.salary_max >= min_salary))
+            | ((Job.salary_min.isnot(None)) & (Job.salary_min >= min_salary))
+        )
+
+    if max_experience is not None:
+        query = query.filter(
+            (Job.experience_min.is_(None)) | (Job.experience_min <= max_experience)
+        )
 
     if search:
         search_value = f"%{search.strip()}%"
@@ -200,6 +219,18 @@ def get_recommended_jobs(
         default="all",
         pattern="^(all|remote|onsite|on-site|hybrid)$",
     ),
+    employment_type: str | None = Query(
+        default=None,
+        pattern="^(full_time|part_time|internship|contract)$",
+    ),
+    min_salary: int | None = Query(
+        default=None,
+        ge=0,
+    ),
+    max_experience: int | None = Query(
+        default=None,
+        ge=0,
+    ),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=10, ge=1, le=50),
     user_id: str = Depends(get_current_user_id),
@@ -232,6 +263,20 @@ def get_recommended_jobs(
         }
 
     query = get_active_jobs_query(db)
+
+    if employment_type:
+        query = query.filter(Job.employment_type == employment_type)
+
+    if min_salary is not None:
+        query = query.filter(
+            ((Job.salary_max.isnot(None)) & (Job.salary_max >= min_salary))
+            | ((Job.salary_min.isnot(None)) & (Job.salary_min >= min_salary))
+        )
+
+    if max_experience is not None:
+        query = query.filter(
+            (Job.experience_min.is_(None)) | (Job.experience_min <= max_experience)
+        )
 
     if search:
         search_value = f"%{search.strip()}%"

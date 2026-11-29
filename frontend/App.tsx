@@ -25,6 +25,7 @@ import InterviewScreen from './src/screens/InterviewScreen';
 import FreelanceScreen from './src/screens/FreelanceScreen';
 import DegreeScreen from './src/screens/DegreeScreen';
 import BottomNavBar from './src/components/BottomNavBar';
+import JobDetailScreen from './src/screens/JobDetailScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -65,6 +66,7 @@ const App = () => {
           <Stack.Screen name="InterviewCompleted" component={InterviewCompletedScreen} />
           <Stack.Screen name="InterviewHistory" component={InterviewHistoryScreen} />
           <Stack.Screen name="WelcomeFinal" component={WelcomeFinalScreen} />
+          <Stack.Screen name="JobDetail" component={JobDetailScreen} options={{ headerShown: false }} />
           
           <Stack.Screen name="MainTabs" component={MainTabNavigator} />
 
