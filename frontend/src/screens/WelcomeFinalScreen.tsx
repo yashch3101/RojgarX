@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity, Animated, Easing } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CommonActions } from '@react-navigation/native';
 
 const WelcomeFinalScreen = ({ navigation }: any) => {
   const insets = useSafeAreaInsets();
@@ -46,7 +47,12 @@ const WelcomeFinalScreen = ({ navigation }: any) => {
   }, []);
 
   const handleGoToDashboard = () => {
-    navigation.replace('MainTabs');
+    navigation.dispatch(
+      CommonActions.reset({
+        index: 0,
+        routes: [{ name: 'MainTabs' }],
+      })
+    );
   };
 
   return (

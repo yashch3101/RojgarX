@@ -1,6 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity, Animated } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { CommonActions } from '@react-navigation/native';
+import { api } from '../services/api';
 
 const WelcomeScreen = ({ navigation }: any) => {
   const insets = useSafeAreaInsets();
@@ -9,6 +12,8 @@ const WelcomeScreen = ({ navigation }: any) => {
   const translateYAnim = useRef(new Animated.Value(40)).current;
 
   useEffect(() => {
+    let active = true;
+
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
@@ -20,9 +25,38 @@ const WelcomeScreen = ({ navigation }: any) => {
         tension: 20,
         friction: 7,
         useNativeDriver: true,
-      })
+      }),
     ]).start();
-  }, []);
+
+    const checkExistingSession = async () => {
+      try {
+        const token = await AsyncStorage.getItem('access_token');
+        if (!token || !active) return;
+
+        const res = await api.get('/auth/me');
+        if (!active) return;
+
+        if (res.data?.next_route === 'home' || res.data?.onboarding_completed) {
+          navigation.dispatch(
+            CommonActions.reset({
+              index: 0,
+              routes: [{ name: 'MainTabs' }],
+            })
+          );
+        }
+      } catch (err: any) {
+        if (err?.response?.status === 401) {
+          await AsyncStorage.removeItem('access_token');
+        }
+      }
+    };
+
+    checkExistingSession();
+
+    return () => {
+      active = false;
+    };
+  }, [fadeAnim, translateYAnim, navigation]);
 
   const handleGetStarted = () => {
     navigation.navigate('Login'); 

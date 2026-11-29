@@ -27,6 +27,10 @@ from app.models import (
 
     Job,
     SavedJob,
+
+    FreelanceProject, 
+    FreelanceProposal, 
+    SavedFreelanceProject,
 )
 
 from app.api.routes.health import router as health_router
@@ -39,6 +43,7 @@ from app.api.routes.portfolio import router as portfolio_router
 from app.api.routes.interview import router as interview_router
 from app.api.routes.jobs import router as jobs_router
 from app.api.routes.notifications import router as notifications_router
+from app.api.routes.freelance import router as freelance_router
 
 
 app = FastAPI(
@@ -62,6 +67,7 @@ app.include_router(portfolio_router)
 app.include_router(interview_router)
 app.include_router(jobs_router)
 app.include_router(notifications_router)
+app.include_router(freelance_router)
 
 
 @app.get("/")

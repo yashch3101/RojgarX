@@ -10,8 +10,10 @@ interface RecommendedJobsProps {
   onPressJob?: (job: JobItem) => void;
   onViewAllRecommended?: () => void;
   onViewAllJobs?: () => void;
+  onToggleSavedView?: () => void;
   isShowingAllRecommended?: boolean;
   isShowingAllJobs?: boolean;
+  isShowingSavedJobs?: boolean;
   hasMore?: boolean;
   onLoadMore?: () => void;
 }
@@ -64,8 +66,10 @@ const RecommendedJobs: React.FC<RecommendedJobsProps> = ({
   onPressJob = () => {},
   onViewAllRecommended = () => {},
   onViewAllJobs = () => {},
+  onToggleSavedView = () => {},
   isShowingAllRecommended = false,
   isShowingAllJobs = false,
+  isShowingSavedJobs = false,
   hasMore = false,
   onLoadMore = () => {},
 }) => {
@@ -75,15 +79,37 @@ const RecommendedJobs: React.FC<RecommendedJobsProps> = ({
     <View style={styles.container}>
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>
-          {isShowingAllJobs ? 'All Jobs' : 'Recommended for You'}
+          {isShowingSavedJobs
+            ? 'Saved Jobs'
+            : isShowingAllJobs
+            ? 'All Jobs'
+            : 'Recommended for You'}
         </Text>
-        {!isShowingAllJobs && (
-          <TouchableOpacity onPress={onViewAllRecommended}>
-            <Text style={styles.viewAllText}>
-              {isShowingAllRecommended ? 'Show less' : 'View all'}
+
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={[styles.savedChip, isShowingSavedJobs && styles.savedChipActive]}
+            onPress={onToggleSavedView}
+            activeOpacity={0.75}
+          >
+            <Ionicons
+              name={isShowingSavedJobs ? 'bookmark' : 'bookmark-outline'}
+              size={14}
+              color={isShowingSavedJobs ? '#FFFFFF' : '#FF6B00'}
+            />
+            <Text style={[styles.savedChipText, isShowingSavedJobs && styles.savedChipTextActive]}>
+              Saved
             </Text>
           </TouchableOpacity>
-        )}
+
+          {!isShowingAllJobs && !isShowingSavedJobs && (
+            <TouchableOpacity onPress={onViewAllRecommended}>
+              <Text style={styles.viewAllText}>
+                {isShowingAllRecommended ? 'Show less' : 'View all'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {loading ? (
@@ -93,7 +119,11 @@ const RecommendedJobs: React.FC<RecommendedJobsProps> = ({
         </View>
       ) : safeJobs.length === 0 ? (
         <View style={styles.loaderBox}>
-          <Text style={styles.emptyText}>No matching jobs found right now.</Text>
+          <Text style={styles.emptyText}>
+            {isShowingSavedJobs
+              ? 'No saved jobs yet. Tap bookmark on any job to save it.'
+              : 'No matching jobs found right now.'}
+          </Text>
         </View>
       ) : (
         <View style={styles.listContainer}>
@@ -191,22 +221,24 @@ const RecommendedJobs: React.FC<RecommendedJobsProps> = ({
         </View>
       )}
 
-      {hasMore && (
+      {!isShowingSavedJobs && hasMore && (
         <TouchableOpacity style={styles.loadMoreBtn} onPress={onLoadMore}>
           <Text style={styles.loadMoreText}>Load more</Text>
         </TouchableOpacity>
       )}
 
-      <TouchableOpacity style={styles.viewAllBtn} onPress={onViewAllJobs}>
-        <Text style={styles.viewAllBtnText}>
-          {isShowingAllJobs ? 'Back to recommended' : 'View all jobs'}
-        </Text>
-        <Ionicons
-          name={isShowingAllJobs ? 'arrow-back' : 'arrow-forward'}
-          size={18}
-          color="#FF6B00"
-        />
-      </TouchableOpacity>
+      {!isShowingSavedJobs && (
+        <TouchableOpacity style={styles.viewAllBtn} onPress={onViewAllJobs}>
+          <Text style={styles.viewAllBtnText}>
+            {isShowingAllJobs ? 'Back to recommended' : 'View all jobs'}
+          </Text>
+          <Ionicons
+            name={isShowingAllJobs ? 'arrow-back' : 'arrow-forward'}
+            size={18}
+            color="#FF6B00"
+          />
+        </TouchableOpacity>
+      )}
     </View>
   );
 };
@@ -238,6 +270,21 @@ const styles = StyleSheet.create({
   loadMoreText: { color: '#94A3B8', fontSize: 14, fontWeight: '600' },
   viewAllBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: 'transparent', borderWidth: 1, borderColor: '#1E293B', borderRadius: 16, paddingVertical: 14, marginTop: 14, gap: 8 },
   viewAllBtnText: { color: '#FF6B00', fontSize: 15, fontWeight: '600' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  savedChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#0E1629',
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+  },
+  savedChipActive: { backgroundColor: '#FF6B00', borderColor: '#FF6B00' },
+  savedChipText: { color: '#FF6B00', fontSize: 12, fontWeight: '600' },
+  savedChipTextActive: { color: '#FFFFFF' },
 });
 
 export default RecommendedJobs;

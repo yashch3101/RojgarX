@@ -8,6 +8,7 @@ import {
   AdvancedJobFilters,
   getAllJobs,
   getRecommendedJobs,
+  getSavedJobs,
   JobFilterChip,
   JobItem,
   saveJob,
@@ -20,20 +21,22 @@ import {
 import { registerForPushNotificationsAsync } from '../services/pushNotifications';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 
+type FeedViewMode = 'recommended_preview' | 'recommended_all' | 'all_jobs' | 'saved_jobs';
+
 const HomeScreen = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
 
   const handlePressJob = (job: JobItem) => {
-  const params = { job, jobId: job.id };
-  const parentNav = navigation.getParent();
+    const params = { job, jobId: job.id };
+    const parentNav = navigation.getParent();
 
-  if (parentNav) {
-    parentNav.navigate('JobDetail', params);
-  } else {
-    navigation.navigate('JobDetail', params);
-  }
-};
+    if (parentNav) {
+      parentNav.navigate('JobDetail', params);
+    } else {
+      navigation.navigate('JobDetail', params);
+    }
+  };
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<JobFilterChip>('All');
@@ -43,7 +46,7 @@ const HomeScreen = () => {
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [notifModalVisible, setNotifModalVisible] = useState<boolean>(false);
   const [advancedFilters, setAdvancedFilters] = useState<AdvancedJobFilters>({});
-  const [viewMode, setViewMode] = useState<'recommended_preview' | 'recommended_all' | 'all_jobs'>('recommended_preview');
+  const [viewMode, setViewMode] = useState<FeedViewMode>('recommended_preview');
   const [page, setPage] = useState<number>(1);
   const [hasMore, setHasMore] = useState<boolean>(false);
 
@@ -62,8 +65,8 @@ const HomeScreen = () => {
   }, [loadNotifications]);
 
   useEffect(() => {
-  registerForPushNotificationsAsync().catch(console.error);
-}, []);
+    registerForPushNotificationsAsync().catch(console.error);
+  }, []);
 
   const handleOpenNotifications = async () => {
     setNotifModalVisible(true);
@@ -97,13 +100,28 @@ const HomeScreen = () => {
     async (
       queryText: string,
       chip: JobFilterChip,
-      mode: 'recommended_preview' | 'recommended_all' | 'all_jobs',
+      mode: FeedViewMode,
       filters: AdvancedJobFilters,
       targetPage = 1,
       append = false
     ) => {
       setLoading(true);
       try {
+        if (mode === 'saved_jobs') {
+          const res = await getSavedJobs({
+            page: targetPage,
+            limit: 20,
+          });
+          const savedItems = (res.items || []).map((item) => ({
+            ...item,
+            is_saved: true,
+          }));
+          setJobs((prev) => (append ? [...prev, ...savedItems] : savedItems));
+          setPage(targetPage);
+          setHasMore(Boolean(res.has_next));
+          return;
+        }
+
         const effectiveLimit = mode === 'recommended_preview' ? 5 : 15;
         const categoryMap: Record<JobFilterChip, 'all' | 'remote' | 'onsite'> = {
           All: 'all',
@@ -157,9 +175,12 @@ const HomeScreen = () => {
   const handleToggleSave = async (job: JobItem) => {
     const nextSaved = !job.is_saved;
 
-    setJobs((prev) =>
-      prev.map((item) => (item.id === job.id ? { ...item, is_saved: nextSaved } : item))
-    );
+    setJobs((prev) => {
+      if (viewMode === 'saved_jobs' && !nextSaved) {
+        return prev.filter((item) => item.id !== job.id);
+      }
+      return prev.map((item) => (item.id === job.id ? { ...item, is_saved: nextSaved } : item));
+    });
 
     try {
       if (nextSaved) {
@@ -169,9 +190,7 @@ const HomeScreen = () => {
       }
     } catch (error) {
       console.error('Save job toggle failed:', error);
-      setJobs((prev) =>
-        prev.map((item) => (item.id === job.id ? { ...item, is_saved: !nextSaved } : item))
-      );
+      fetchJobsFeed(searchQuery, activeFilter, viewMode, advancedFilters, 1, false);
     }
   };
 
@@ -190,6 +209,10 @@ const HomeScreen = () => {
       setActiveFilter('All');
     }
     setViewMode('all_jobs');
+  };
+
+  const handleToggleSavedView = () => {
+    setViewMode((prev) => (prev === 'saved_jobs' ? 'recommended_preview' : 'saved_jobs'));
   };
 
   const handleLoadMore = () => {
@@ -272,8 +295,10 @@ const HomeScreen = () => {
           onPressJob={handlePressJob}
           onViewAllRecommended={handleViewAllRecommended}
           onViewAllJobs={handleViewAllJobs}
+          onToggleSavedView={handleToggleSavedView}
           isShowingAllRecommended={viewMode === 'recommended_all'}
           isShowingAllJobs={viewMode === 'all_jobs'}
+          isShowingSavedJobs={viewMode === 'saved_jobs'}
           hasMore={hasMore}
           onLoadMore={handleLoadMore}
         />

@@ -26,6 +26,8 @@ import FreelanceScreen from './src/screens/FreelanceScreen';
 import DegreeScreen from './src/screens/DegreeScreen';
 import BottomNavBar from './src/components/BottomNavBar';
 import JobDetailScreen from './src/screens/JobDetailScreen';
+import AuthCheckScreen from './src/screens/AuthCheckScreen';
+import DegreeDetailScreen from './src/screens/DegreeDetailScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -52,7 +54,11 @@ const App = () => {
 
       <NavigationContainer>
 
-        <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Navigator
+          initialRouteName="AuthCheck"
+          screenOptions={{ headerShown: false }}
+        >
+          <Stack.Screen name="AuthCheck" component={AuthCheckScreen} />
 
           <Stack.Screen name="Welcome" component={WelcomeScreen} />
           <Stack.Screen name="Login" component={LoginScreen} />
@@ -67,6 +73,7 @@ const App = () => {
           <Stack.Screen name="InterviewHistory" component={InterviewHistoryScreen} />
           <Stack.Screen name="WelcomeFinal" component={WelcomeFinalScreen} />
           <Stack.Screen name="JobDetail" component={JobDetailScreen} options={{ headerShown: false }} />
+          <Stack.Screen name="DegreeDetail" component={DegreeDetailScreen} options={{ headerShown: false }} />
           
           <Stack.Screen name="MainTabs" component={MainTabNavigator} />
 

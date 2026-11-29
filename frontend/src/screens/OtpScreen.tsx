@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   View, 
   Text, 
@@ -10,11 +10,13 @@ import {
   Platform, 
   Animated,
   Alert,
+  Modal
 } from 'react-native';
 
 import { api } from '../services/api';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CommonActions } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -31,6 +33,100 @@ const OtpScreen = ({ navigation, route }: any) => {
   const [isSuccess, setIsSuccess] = useState(false);
   const scaleAnim = useRef(new Animated.Value(0)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
+
+  // Resend OTP escalating cooldown: 30s -> 60s (1 min) -> 300s (5 min)
+  const [resendCount, setResendCount] = useState<number>(0);
+  const [secondsLeft, setSecondsLeft] = useState<number>(0);
+  const [isResending, setIsResending] = useState<boolean>(false);
+  const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [popupData, setPopupData] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+    type: 'success' | 'error';
+  }>({
+    visible: false,
+    title: '',
+    message: '',
+    type: 'success',
+  });
+
+  const showCustomPopup = (
+    title: string,
+    message: string,
+    type: 'success' | 'error' = 'success'
+  ) => {
+    setPopupData({ visible: true, title, message, type });
+  };
+
+  const getCooldownSeconds = (attemptAfterSend: number) => {
+    if (attemptAfterSend <= 1) return 30;   // 1st resend -> 30 sec
+    if (attemptAfterSend === 2) return 60;   // 2nd resend -> 1 min
+    return 300;                              // 3rd+ resend -> 5 min
+  };
+
+  const formatCountdown = (totalSec: number) => {
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    if (mins > 0) {
+      return `${mins}:${secs < 10 ? `0${secs}` : secs}`;
+    }
+    return `${secs}s`;
+  };
+
+  useEffect(() => {
+    if (secondsLeft <= 0) return;
+    const timer = setInterval(() => {
+      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [secondsLeft]);
+
+  const handleResendOtp = async () => {
+    if (secondsLeft > 0 || isResending) return;
+
+    if (!email) {
+      showCustomPopup(
+        'Email Missing',
+        'Email information is missing. Please go back and enter your email again.',
+        'error'
+      );
+      return;
+    }
+
+    try {
+      setIsResending(true);
+
+      await api.post('/auth/send-otp', null, {
+        params: {
+          email: email.trim().toLowerCase(),
+        },
+      });
+
+      const nextCount = resendCount + 1;
+      setResendCount(nextCount);
+      setSecondsLeft(getCooldownSeconds(nextCount));
+      setOtp(['', '', '', '', '', '']);
+      inputRefs.current[0]?.focus();
+
+      setStatusBanner(`New 6-digit OTP sent to ${email.trim().toLowerCase()}`);
+      setTimeout(() => setStatusBanner(null), 4000);
+
+      showCustomPopup(
+        'OTP Sent',
+        `A new 6-digit verification code has been sent to ${email.trim().toLowerCase()}.`,
+        'success'
+      );
+    } catch (error: any) {
+      console.log('Resend OTP Error:', error);
+      const message =
+        error?.response?.data?.detail ||
+        'Could not resend OTP. Please try again.';
+      showCustomPopup('Resend Failed', message, 'error');
+    } finally {
+      setIsResending(false);
+    }
+  };
 
   // Auto-focus logic for OTP inputs
   const handleOtpChange = (text: string, index: number) => {
@@ -120,14 +216,13 @@ const OtpScreen = ({ navigation, route }: any) => {
 
     // Only navigate AFTER successful verification
     setTimeout(() => {
-      if (nextRoute === 'home') {
-        navigation.replace('MainTabs');
-      } else if (nextRoute === 'onboarding') {
-        navigation.replace('ResumeUpload');
-      } else {
-        // Safe fallback for unexpected route
-        navigation.replace('ResumeUpload');
-      }
+      const targetScreen = nextRoute === 'home' ? 'MainTabs' : 'ResumeUpload';
+      navigation.dispatch(
+        CommonActions.reset({
+          index: 0,
+          routes: [{ name: targetScreen }],
+        })
+      );
     }, 2000);
 
   } catch (error: any) {
@@ -193,10 +288,51 @@ const OtpScreen = ({ navigation, route }: any) => {
                   ))}
                 </View>
 
-                {/* Resend Code */}
-                <TouchableOpacity activeOpacity={0.7} style={styles.resendContainer}>
-                  <Text style={styles.resendText}>Resend code</Text>
-                </TouchableOpacity>
+                {/* Resend Code & Inline Status Banner */}
+                <View style={styles.resendSection}>
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    style={[
+                      styles.resendPill,
+                      secondsLeft > 0 && styles.resendPillDisabled,
+                    ]}
+                    onPress={handleResendOtp}
+                    disabled={secondsLeft > 0 || isResending}
+                  >
+                    <Feather
+                      name={secondsLeft > 0 ? 'clock' : 'refresh-cw'}
+                      size={13}
+                      color={secondsLeft > 0 ? '#94A3B8' : '#FF6B00'}
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text
+                      style={[
+                        styles.resendText,
+                        secondsLeft > 0 && styles.resendDisabledText,
+                      ]}
+                    >
+                      {isResending
+                        ? 'Sending OTP...'
+                        : secondsLeft > 0
+                          ? `Resend in ${formatCountdown(secondsLeft)}`
+                          : 'Resend code'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {statusBanner && (
+                    <View style={styles.statusToast}>
+                      <Feather
+                        name="check-circle"
+                        size={14}
+                        color="#10B981"
+                        style={{ marginRight: 6 }}
+                      />
+                      <Text style={styles.statusToastText} numberOfLines={2}>
+                        {statusBanner}
+                      </Text>
+                    </View>
+                  )}
+                </View>
 
                 {/* Verify Button */}
                 <TouchableOpacity style={styles.verifyBtn} onPress={handleVerify} activeOpacity={0.8}>
@@ -209,6 +345,50 @@ const OtpScreen = ({ navigation, route }: any) => {
           </KeyboardAvoidingView>
         </LinearGradient>
       </ImageBackground>
+      {/* Styled RojgarX Popup Modal */}
+      <Modal
+        visible={popupData.visible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPopupData((prev) => ({ ...prev, visible: false }))}
+      >
+        <View style={styles.popupBackdrop}>
+          <View style={styles.popupCard}>
+            <View
+              style={[
+                styles.popupIconCircle,
+                {
+                  backgroundColor:
+                    popupData.type === 'success'
+                      ? 'rgba(16, 185, 129, 0.16)'
+                      : 'rgba(239, 68, 68, 0.16)',
+                  borderColor:
+                    popupData.type === 'success'
+                      ? 'rgba(16, 185, 129, 0.4)'
+                      : 'rgba(239, 68, 68, 0.4)',
+                },
+              ]}
+            >
+              <Feather
+                name={popupData.type === 'success' ? 'mail' : 'alert-circle'}
+                size={24}
+                color={popupData.type === 'success' ? '#10B981' : '#EF4444'}
+              />
+            </View>
+
+            <Text style={styles.popupTitle}>{popupData.title}</Text>
+            <Text style={styles.popupMessage}>{popupData.message}</Text>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={styles.popupBtn}
+              onPress={() => setPopupData((prev) => ({ ...prev, visible: false }))}
+            >
+              <Text style={styles.popupBtnText}>Got it</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -278,11 +458,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 30,
   },
-  resendText: {
-    color: '#F8FAFC',
-    fontSize: 13,
-    fontWeight: '500',
-  },
   verifyBtn: {
     backgroundColor: '#FF6B00', 
     height: 55,
@@ -332,6 +507,102 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#94A3B8',
     fontWeight: '500',
+  },
+  resendSection: {
+    alignItems: 'center',
+    marginBottom: 26,
+    gap: 10,
+  },
+  resendPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(14, 22, 41, 0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 107, 0, 0.45)',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+  },
+  resendPillDisabled: {
+    borderColor: '#1E293B',
+    backgroundColor: 'rgba(14, 22, 41, 0.72)',
+  },
+  resendText: {
+    color: '#FF6B00',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  resendDisabledText: {
+    color: '#94A3B8',
+    fontWeight: '600',
+  },
+  statusToast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.35)',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    maxWidth: '100%',
+  },
+  statusToastText: {
+    color: '#E2E8F0',
+    fontSize: 12,
+    fontWeight: '500',
+    flexShrink: 1,
+  },
+  popupBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  popupCard: {
+    width: '100%',
+    backgroundColor: '#0E1629',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    padding: 22,
+    alignItems: 'center',
+  },
+  popupIconCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  popupTitle: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '800',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  popupMessage: {
+    color: '#94A3B8',
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  popupBtn: {
+    width: '100%',
+    backgroundColor: '#FF6B00',
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  popupBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });
 

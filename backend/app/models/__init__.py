@@ -22,6 +22,11 @@ from app.models.interview import (
 )
 from app.models.job import Job, SavedJob
 from app.models.notification import Notification
+from app.models.freelance import (
+    FreelanceProject,
+    FreelanceProposal,
+    SavedFreelanceProject,
+)
 
 
 __all__ = [
@@ -46,4 +51,7 @@ __all__ = [
     "Job",
     "SavedJob",
     "Notification",
+    "FreelanceProject",
+    "FreelanceProposal",
+    "SavedFreelanceProject"
 ]

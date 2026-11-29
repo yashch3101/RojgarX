@@ -460,3 +460,114 @@ export const getSavedJobs = async (params: {
   });
   return response.data;
 };
+
+export const logoutUser = async () => {
+  await AsyncStorage.removeItem('access_token');
+};
+
+/* =========================================================
+   FREELANCE TYPES & API
+========================================================= */
+
+export type FreelanceSortOption = 'newest' | 'budget_high' | 'budget_low' | 'featured';
+
+export interface FreelanceProjectItem {
+  id: string;
+  title: string;
+  description?: string;
+  client_name?: string;
+  logo?: string | null;
+  skills: string[] | string;
+  isFeatured: boolean;
+  timeAgo?: string;
+  createdAt?: string | null;
+  type: 'Hourly' | 'Fixed Price' | string;
+  rate: string;
+  workMode: 'Remote' | 'Part Time' | 'On-site' | string;
+  totalPrice: string;
+  budgetMin?: number;
+  budgetMax?: number;
+  estTime: string;
+  isBookmarked?: boolean;
+}
+
+export interface FreelanceProposalItem {
+  id: string;
+  projectId: string;
+  projectTitle: string;
+  bidAmount: string;
+  deliveryDays?: number | null;
+  proposalNote?: string;
+  status: string;
+  createdAt?: string | null;
+}
+
+export interface FreelanceMyWorkResponse {
+  proposals: FreelanceProposalItem[];
+  activeWork: FreelanceProposalItem[];
+  payouts: {
+    currency: string;
+    totalEarned: number;
+    pendingEscrow: number;
+  };
+}
+
+export const getFreelanceProjects = async (params: {
+  search?: string;
+  filter?: string;
+  sort?: FreelanceSortOption;
+  limit?: number;
+  offset?: number;
+} = {}): Promise<{ items: FreelanceProjectItem[]; total: number }> => {
+  const response = await api.get('/freelance/projects', {
+    params: {
+      filter: params.filter ?? 'All',
+      sort: params.sort ?? 'newest',
+      limit: params.limit ?? 50,
+      offset: params.offset ?? 0,
+      ...(params.search?.trim() ? { search: params.search.trim() } : {}),
+    },
+  });
+  return response.data;
+};
+
+export const createFreelanceProject = async (payload: {
+  title: string;
+  description?: string;
+  client_name?: string;
+  skills: string[];
+  pricing_type: 'Fixed Price' | 'Hourly';
+  work_mode: 'Remote' | 'Part Time' | 'On-site';
+  rate_label: string;
+  budget_label: string;
+  budget_min?: number;
+  budget_max?: number;
+  est_time_label?: string;
+  logo_url?: string | null;
+  is_featured?: boolean;
+}) => {
+  const response = await api.post('/freelance/projects', payload);
+  return response.data;
+};
+
+export const applyToFreelanceProject = async (
+  projectId: string,
+  payload: {
+    bid_amount: string;
+    delivery_days?: number | null;
+    proposal_note?: string;
+  }
+) => {
+  const response = await api.post(`/freelance/projects/${projectId}/apply`, payload);
+  return response.data;
+};
+
+export const toggleBookmarkFreelanceProject = async (projectId: string) => {
+  const response = await api.post(`/freelance/projects/${projectId}/bookmark`);
+  return response.data;
+};
+
+export const getFreelanceMyWork = async (): Promise<FreelanceMyWorkResponse> => {
+  const response = await api.get('/freelance/my-work');
+  return response.data;
+};
