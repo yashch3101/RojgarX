@@ -13,6 +13,7 @@ import {
   Sparkles,
   ExternalLink,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import {
   sendOtp,
@@ -25,10 +26,13 @@ import {
   toggleHrJob,
   getHrFreelanceProposals,
   updateProposalStatus,
+  completeProposalPayout,
   getHrFreelanceProjects,
   createHrFreelanceProject,
   getDegrees,
   createDegree,
+  toggleDegree,
+  deleteDegree,
   getHrDegreeEnrollments,
   updateDegreeEnrollmentStatus,
 } from './services/api';
@@ -73,6 +77,8 @@ export default function App() {
   });
 
   const [proposals, setProposals] = useState([]);
+
+  const [utrMap, setUtrMap] = useState({});
 
   const [freelanceProjects, setFreelanceProjects] = useState([]);
   const [showProjectForm, setShowProjectForm] = useState(false);
@@ -287,6 +293,16 @@ export default function App() {
     }
   };
 
+  const handleReleasePayout = async (id) => {
+    try {
+      await completeProposalPayout(id, utrMap[id] || '');
+      notify('Work approved & payout released to student!');
+      loadTabData('freelance');
+    } catch (err) {
+      notify(err?.response?.data?.detail || 'Failed to release payout', 'error');
+    }
+  };
+
   const handleCreateProject = async (e) => {
     e.preventDefault();
     try {
@@ -347,6 +363,26 @@ export default function App() {
       loadTabData('degrees');
     } catch (err) {
       notify('Failed to update enrollment', 'error');
+    }
+  };
+
+  const handleToggleDegree = async (id) => {
+    try {
+      await toggleDegree(id);
+      notify('Degree status updated');
+      loadTabData('degrees');
+    } catch (err) {
+      notify('Failed to update degree', 'error');
+    }
+  };
+
+  const handleDeleteDegree = async (id) => {
+    try {
+      await deleteDegree(id);
+      notify('Degree removed');
+      loadTabData('degrees');
+    } catch (err) {
+      notify(err?.response?.data?.detail || 'Failed to delete degree', 'error');
     }
   };
 
@@ -907,55 +943,203 @@ export default function App() {
               </div>
             ) : (
               <div className="space-y-3 mb-8">
-                {proposals.map((prop) => (
-                  <div
-                    key={prop.id}
-                    className="bg-[#0E1629] border border-[#1E293B] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4"
-                  >
-                    <div>
-                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-[#FF6B00]/15 text-[#FF6B00]">
-                        {prop.project_title}
-                      </span>
-                      <h3 className="text-sm font-bold text-white mt-1.5">
-                        {prop.freelancer_name}{' '}
-                        <span className="text-xs font-normal text-slate-400">
-                          ({prop.freelancer_email})
-                        </span>
-                      </h3>
-                      <p className="text-xs text-slate-300 mt-1">
-                        Bid: <strong className="text-white">{prop.bid_amount}</strong> • Delivery:{' '}
-                        {prop.delivery_days || 'N/A'} days
-                      </p>
-                      {prop.proposal_note && (
-                        <p className="text-xs text-slate-400 mt-1">{prop.proposal_note}</p>
-                      )}
-                    </div>
+                {proposals.map((prop) => {
+                  const cleanPhone = (prop.freelancer_phone || '').replace(/\D/g, '');
+                  const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+                  const waText = encodeURIComponent(
+                    `Hi ${prop.freelancer_name}, regarding your proposal for "${prop.project_title}" on RojgarX.`
+                  );
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold uppercase px-2.5 py-1 rounded-lg bg-[#050B14] border border-[#1E293B]">
-                        {prop.status}
-                      </span>
-                      <button
-                        onClick={() => handleProposalAction(prop.id, 'shortlisted')}
-                        className="px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-bold"
-                      >
-                        Shortlist
-                      </button>
-                      <button
-                        onClick={() => handleProposalAction(prop.id, 'accepted')}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold flex items-center gap-1"
-                      >
-                        <CheckCircle2 size={13} /> Accept
-                      </button>
-                      <button
-                        onClick={() => handleProposalAction(prop.id, 'rejected')}
-                        className="px-3 py-1.5 rounded-lg bg-red-500/20 text-red-300 text-xs font-bold flex items-center gap-1"
-                      >
-                        <XCircle size={13} /> Reject
-                      </button>
+                  return (
+                    <div
+                      key={prop.id}
+                      className="bg-[#0E1629] border border-[#1E293B] rounded-2xl p-5 flex flex-col gap-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="space-y-1.5">
+                          <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-[#FF6B00]/15 text-[#FF6B00]">
+                            {prop.project_title}
+                          </span>
+
+                          <h3 className="text-base font-bold text-white">
+                            {prop.freelancer_name}{' '}
+                            <span className="text-xs font-normal text-slate-400">
+                              ({prop.freelancer_email})
+                            </span>
+                          </h3>
+
+                          {(prop.freelancer_headline || prop.freelancer_location) && (
+                            <p className="text-xs text-slate-400">
+                              {[prop.freelancer_headline, prop.freelancer_location]
+                                .filter(Boolean)
+                                .join(' • ')}
+                            </p>
+                          )}
+
+                          <p className="text-xs text-slate-300">
+                            Bid: <strong className="text-white">{prop.bid_amount}</strong> • Delivery:{' '}
+                            {prop.delivery_days || 'N/A'} days
+                            {prop.freelancer_phone ? ` • Phone: ${prop.freelancer_phone}` : ''}
+                          </p>
+
+                          {prop.proposal_note && (
+                            <p className="text-xs text-slate-400 bg-[#050B14] border border-[#1E293B] rounded-xl px-3 py-2">
+                              "{prop.proposal_note}"
+                            </p>
+                          )}
+
+                          {/* Skills & Profile Links */}
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            {(prop.skills || []).slice(0, 6).map((sk) => (
+                              <span
+                                key={sk}
+                                className="px-2 py-0.5 rounded-md bg-[#1E293B] text-[10px] text-slate-300"
+                              >
+                                {sk}
+                              </span>
+                            ))}
+                            {prop.github_url && (
+                              <a
+                                href={prop.github_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[11px] text-[#FF6B00] hover:underline ml-1"
+                              >
+                                GitHub ↗
+                              </a>
+                            )}
+                            {prop.linkedin_url && (
+                              <a
+                                href={prop.linkedin_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[11px] text-[#FF6B00] hover:underline ml-1"
+                              >
+                                LinkedIn ↗
+                              </a>
+                            )}
+                            {prop.portfolio_url && (
+                              <a
+                                href={prop.portfolio_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[11px] text-[#FF6B00] hover:underline ml-1"
+                              >
+                                Portfolio ↗
+                              </a>
+                            )}
+                          </div>
+
+                          {/* Deliverable & UPI Info */}
+                          {prop.deliverable_url && (
+                            <p className="text-xs text-emerald-400 pt-1">
+                              Submitted Work:{' '}
+                              <a
+                                href={prop.deliverable_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="underline font-semibold"
+                              >
+                                {prop.deliverable_url}
+                              </a>
+                              {prop.deliverable_note ? ` — ${prop.deliverable_note}` : ''}
+                            </p>
+                          )}
+
+                          {prop.upi_id && (
+                            <p className="text-xs text-amber-300">
+                              Student UPI ID: <strong className="font-mono">{prop.upi_id}</strong>
+                            </p>
+                          )}
+
+                          {prop.payout_utr && (
+                            <p className="text-xs text-emerald-300">
+                              Paid Ref / UTR: <strong className="font-mono">{prop.payout_utr}</strong>
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Right Side Actions */}
+                        <div className="flex flex-col items-end gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {waPhone && (
+                              <a
+                                href={`https://wa.me/${waPhone}?text=${waText}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/30 text-emerald-300 text-xs font-bold"
+                              >
+                                WhatsApp Student
+                              </a>
+                            )}
+                            {prop.freelancer_email && (
+                              <a
+                                href={`mailto:${prop.freelancer_email}?subject=${encodeURIComponent(
+                                  `RojgarX Project: ${prop.project_title}`
+                                )}`}
+                                className="px-3 py-1.5 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-bold"
+                              >
+                                Email
+                              </a>
+                            )}
+                            <span
+                              className={`text-xs font-bold uppercase px-2.5 py-1 rounded-lg border ${
+                                prop.status === 'paid'
+                                  ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                                  : 'bg-[#050B14] border-[#1E293B] text-slate-200'
+                              }`}
+                            >
+                              {prop.status}
+                            </span>
+                          </div>
+
+                          {(prop.status === 'submitted' || prop.status === 'shortlisted') && (
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => handleProposalAction(prop.id, 'shortlisted')}
+                                className="px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-bold"
+                              >
+                                Shortlist
+                              </button>
+                              <button
+                                onClick={() => handleProposalAction(prop.id, 'accepted')}
+                                className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold flex items-center gap-1"
+                              >
+                                <CheckCircle2 size={13} /> Accept
+                              </button>
+                              <button
+                                onClick={() => handleProposalAction(prop.id, 'rejected')}
+                                className="px-3 py-1.5 rounded-lg bg-red-500/20 text-red-300 text-xs font-bold flex items-center gap-1"
+                              >
+                                <XCircle size={13} /> Reject
+                              </button>
+                            </div>
+                          )}
+
+                          {(prop.status === 'accepted' || prop.status === 'delivered') && (
+                            <div className="flex flex-wrap items-center gap-2 mt-1">
+                              <input
+                                type="text"
+                                placeholder="Enter UPI / Bank UTR No."
+                                value={utrMap[prop.id] || ''}
+                                onChange={(e) =>
+                                  setUtrMap({ ...utrMap, [prop.id]: e.target.value })
+                                }
+                                className="bg-[#050B14] border border-[#1E293B] rounded-lg px-3 py-1.5 text-xs text-white w-48"
+                              />
+                              <button
+                                onClick={() => handleReleasePayout(prop.id)}
+                                className="px-3.5 py-1.5 rounded-lg bg-[#FF6B00] hover:bg-[#e56000] text-white text-xs font-bold"
+                              >
+                                Approve &amp; Release Payout
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 
@@ -972,7 +1156,20 @@ export default function App() {
                         {proj.client_name} • {proj.work_mode} • {proj.pricing_type}
                       </p>
                     </div>
-                    <span className="text-xs font-extrabold text-[#FF6B00]">{proj.rate_label}</span>
+                    <div className="flex flex-col items-end gap-1">
+                      <span className="text-xs font-extrabold text-[#FF6B00]">{proj.rate_label}</span>
+                      <span
+                        className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded ${
+                          proj.status === 'completed'
+                            ? 'bg-emerald-500/15 text-emerald-400'
+                            : proj.status === 'in_progress'
+                            ? 'bg-amber-500/15 text-amber-400'
+                            : 'bg-sky-500/15 text-sky-400'
+                        }`}
+                      >
+                        {proj.status.replace('_', ' ')}
+                      </span>
+                    </div>
                   </div>
                   <p className="text-[11px] text-slate-400 mt-2">
                     Budget: {proj.budget_label} • {proj.est_time_label}
@@ -1008,7 +1205,7 @@ export default function App() {
               >
                 <input
                   required
-                  placeholder="Degree Title (e.g. Online B.Tech)"
+                  placeholder="Degree Title (e.g. Online B.Tech / Online MBA)"
                   value={degreeForm.title}
                   onChange={(e) => setDegreeForm({ ...degreeForm, title: e.target.value })}
                   className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
@@ -1022,30 +1219,73 @@ export default function App() {
                     <option key={c} value={c}>{c}</option>
                   ))}
                 </select>
+                <select
+                  value={degreeForm.level}
+                  onChange={(e) => setDegreeForm({ ...degreeForm, level: e.target.value })}
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                >
+                  <option value="UG Degree">UG Degree</option>
+                  <option value="PG Degree">PG Degree</option>
+                  <option value="Diploma / Certification">Diploma / Certification</option>
+                </select>
+
                 <input
                   required
-                  placeholder="University Name (e.g. Amity University)"
+                  placeholder="University Name (e.g. Amity University Online)"
                   value={degreeForm.university}
                   onChange={(e) => setDegreeForm({ ...degreeForm, university: e.target.value })}
                   className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
                 />
                 <input
-                  placeholder="Duration (e.g. 3 Years)"
+                  required
+                  placeholder="Duration (e.g. 3 Years / 2 Years)"
                   value={degreeForm.duration}
                   onChange={(e) => setDegreeForm({ ...degreeForm, duration: e.target.value })}
                   className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
                 />
                 <input
-                  placeholder="Per Sem Price (e.g. ₹25,000)"
+                  required
+                  placeholder="Per Sem / Year Fee Label (e.g. ₹25,000)"
                   value={degreeForm.price_label}
                   onChange={(e) => setDegreeForm({ ...degreeForm, price_label: e.target.value })}
                   className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
                 />
+
+                <select
+                  value={degreeForm.price_per}
+                  onChange={(e) => setDegreeForm({ ...degreeForm, price_per: e.target.value })}
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                >
+                  <option value="/ Sem">/ Sem</option>
+                  <option value="/ Year">/ Year</option>
+                  <option value="Total">Total</option>
+                </select>
                 <input
+                  type="number"
+                  required
+                  placeholder="Installment Amount in INR (e.g. 25000)"
+                  value={degreeForm.installment_amount}
+                  onChange={(e) =>
+                    setDegreeForm({ ...degreeForm, installment_amount: e.target.value })
+                  }
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+                <input
+                  required
                   placeholder="Total Fees Label (e.g. Total Fees: ₹1,50,000)"
                   value={degreeForm.total_fees_label}
-                  onChange={(e) => setDegreeForm({ ...degreeForm, total_fees_label: e.target.value })}
+                  onChange={(e) =>
+                    setDegreeForm({ ...degreeForm, total_fees_label: e.target.value })
+                  }
                   className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+
+                <input
+                  required
+                  placeholder="Eligibility (e.g. 10+2 with 50% or Graduation for PG)"
+                  value={degreeForm.eligibility}
+                  onChange={(e) => setDegreeForm({ ...degreeForm, eligibility: e.target.value })}
+                  className="md:col-span-3 bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
                 />
                 <input
                   required
@@ -1057,7 +1297,15 @@ export default function App() {
                 <input
                   placeholder="Specializations (comma separated: AI & ML, CSE, Data Science)"
                   value={degreeForm.specializations}
-                  onChange={(e) => setDegreeForm({ ...degreeForm, specializations: e.target.value })}
+                  onChange={(e) =>
+                    setDegreeForm({ ...degreeForm, specializations: e.target.value })
+                  }
+                  className="md:col-span-3 bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+                <input
+                  placeholder="Highlights (comma separated: UGC-DEB Approved, Live Classes, Placement Support)"
+                  value={degreeForm.highlights}
+                  onChange={(e) => setDegreeForm({ ...degreeForm, highlights: e.target.value })}
                   className="md:col-span-3 bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
                 />
                 <button
@@ -1074,15 +1322,46 @@ export default function App() {
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
               {degrees.map((d) => (
-                <div key={d.id} className="bg-[#0E1629] border border-[#1E293B] rounded-2xl p-4">
-                  <div className="flex justify-between">
+                <div
+                  key={d.id}
+                  className="bg-[#0E1629] border border-[#1E293B] rounded-2xl p-4 flex flex-col justify-between gap-3"
+                >
+                  <div className="flex justify-between items-start gap-3">
                     <div>
-                      <h4 className="text-sm font-bold text-white">{d.title}</h4>
-                      <p className="text-xs text-slate-400">{d.university} • {d.duration}</p>
+                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-[#FF6B00]/15 text-[#FF6B00]">
+                        {d.category} • {d.level || 'Degree'}
+                      </span>
+                      <h4 className="text-sm font-bold text-white mt-1.5">{d.title}</h4>
+                      <p className="text-xs text-slate-400">
+                        {d.university} • {d.duration}
+                      </p>
                     </div>
-                    <span className="text-sm font-extrabold text-[#FF6B00]">
+                    <span className="text-sm font-extrabold text-[#FF6B00] shrink-0">
                       {d.price} <span className="text-[11px] text-slate-400">{d.pricePer}</span>
                     </span>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-3 border-t border-[#1E293B]">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleDegree(d.id)}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold ${
+                        d.isActive !== false
+                          ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                          : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {d.isActive !== false ? 'Active (Click to Pause)' : 'Paused (Click to Activate)'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDegree(d.id)}
+                      title="Delete Degree"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-bold hover:bg-red-500/20"
+                    >
+                      <Trash2 size={13} /> Delete
+                    </button>
                   </div>
                 </div>
               ))}
@@ -1092,38 +1371,69 @@ export default function App() {
               Student Enrollment Requests ({enrollments.length})
             </h3>
             <div className="space-y-3">
-              {enrollments.map((enr) => (
-                <div
-                  key={enr.id}
-                  className="bg-[#0E1629] border border-[#1E293B] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div>
-                    <h4 className="text-sm font-bold text-white">
-                      {enr.student_name} ({enr.student_email})
-                    </h4>
-                    <p className="text-xs text-slate-400">
-                      {enr.degree_title} • {enr.university}
-                    </p>
+              {enrollments.map((enr) => {
+                const cleanPhone = (enr.student_phone || '').replace(/\D/g, '');
+                const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+                const waText = encodeURIComponent(
+                  `Hi ${enr.student_name}, regarding your admission inquiry for ${enr.degree_title} (${enr.university}) on RojgarX.`
+                );
+
+                return (
+                  <div
+                    key={enr.id}
+                    className="bg-[#0E1629] border border-[#1E293B] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div>
+                      <h4 className="text-sm font-bold text-white">
+                        {enr.student_name}{' '}
+                        <span className="text-xs font-normal text-slate-400">
+                          ({enr.student_email})
+                        </span>
+                      </h4>
+                      <p className="text-xs text-slate-400">
+                        {enr.degree_title} • {enr.university}
+                        {enr.student_phone ? ` • Phone: ${enr.student_phone}` : ''}
+                      </p>
+                      {enr.notes && (
+                        <p className="text-xs text-slate-300 mt-1">Note: {enr.notes}</p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {waPhone && (
+                        <a
+                          href={`https://wa.me/${waPhone}?text=${waText}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/30 text-emerald-300 text-xs font-bold"
+                        >
+                          WhatsApp
+                        </a>
+                      )}
+                      <span className="text-xs font-bold uppercase px-2.5 py-1 rounded bg-[#050B14] border border-[#1E293B]">
+                        {enr.status}
+                      </span>
+                      <button
+                        onClick={() => handleEnrollmentAction(enr.id, 'applied')}
+                        className="px-3 py-1.5 rounded-lg bg-blue-500/20 text-blue-300 text-xs font-bold"
+                      >
+                        Mark Applied
+                      </button>
+                      <button
+                        onClick={() => handleEnrollmentAction(enr.id, 'enrolled')}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold"
+                      >
+                        Confirm Enrolled
+                      </button>
+                      <button
+                        onClick={() => handleEnrollmentAction(enr.id, 'rejected')}
+                        className="px-3 py-1.5 rounded-lg bg-red-500/20 text-red-300 text-xs font-bold"
+                      >
+                        Reject
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold uppercase px-2.5 py-1 rounded bg-[#050B14] border border-[#1E293B]">
-                      {enr.status}
-                    </span>
-                    <button
-                      onClick={() => handleEnrollmentAction(enr.id, 'applied')}
-                      className="px-3 py-1.5 rounded-lg bg-blue-500/20 text-blue-300 text-xs font-bold"
-                    >
-                      Mark Applied
-                    </button>
-                    <button
-                      onClick={() => handleEnrollmentAction(enr.id, 'enrolled')}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold"
-                    >
-                      Confirm Enrolled
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

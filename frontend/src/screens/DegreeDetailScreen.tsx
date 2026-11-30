@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
+import { enrollInDegree } from '../services/api';
 
 export interface DegreeProgram {
   id: string;
@@ -35,6 +36,7 @@ const DegreeDetailScreen = ({ route, navigation }: any) => {
   const insets = useSafeAreaInsets();
   const degree: DegreeProgram | undefined = route?.params?.degree;
   const [enrolled, setEnrolled] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   if (!degree) {
     return (
@@ -47,12 +49,24 @@ const DegreeDetailScreen = ({ route, navigation }: any) => {
     );
   }
 
-  const handleEnroll = () => {
-    setEnrolled(true);
-    Alert.alert(
-      'Application Started',
-      `Your interest/enrollment for ${degree.title} at ${degree.university} has been noted.`
-    );
+  const handleEnroll = async () => {
+    if (enrolled || submitting) return;
+    try {
+      setSubmitting(true);
+      await enrollInDegree(degree.id);
+      setEnrolled(true);
+      Alert.alert(
+        'Application Sent!',
+        `Your enrollment interest for ${degree.title} at ${degree.university} has been sent to the HR / Admissions team.`
+      );
+    } catch (err: any) {
+      Alert.alert(
+        'Error',
+        err?.response?.data?.detail || 'Could not submit enrollment right now.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -119,7 +133,7 @@ const DegreeDetailScreen = ({ route, navigation }: any) => {
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Specializations & Electives</Text>
           <View style={styles.chipWrap}>
-            {degree.specializations.map((spec) => (
+            {(degree.specializations || []).map((spec) => (
               <View key={spec} style={styles.specChip}>
                 <Text style={styles.specChipText}>{spec}</Text>
               </View>
@@ -129,7 +143,7 @@ const DegreeDetailScreen = ({ route, navigation }: any) => {
 
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Key Highlights</Text>
-          {degree.highlights.map((point) => (
+          {(degree.highlights || []).map((point) => (
             <View key={point} style={styles.bulletRow}>
               <Ionicons name="checkmark-circle" size={16} color="#10B981" style={{ marginRight: 8, marginTop: 1 }} />
               <Text style={[styles.bodyText, { flex: 1 }]}>{point}</Text>

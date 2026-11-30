@@ -11,6 +11,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    Column
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -153,6 +154,13 @@ class FreelanceProposal(Base):
         "FreelanceProject",
         back_populates="proposals",
     )
+
+    deliverable_url = Column(Text, nullable=True)
+    deliverable_note = Column(Text, nullable=True)
+    paid_at = Column(DateTime(timezone=True), nullable=True)
+
+    upi_id = Column(String(120), nullable=True)
+    payout_utr = Column(String(120), nullable=True)
 
 
 class SavedFreelanceProject(Base):

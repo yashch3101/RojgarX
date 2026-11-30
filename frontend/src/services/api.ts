@@ -1,7 +1,7 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const API_BASE_URL = 'http://30.30.7.82:8000';
+const API_BASE_URL = 'http://10.191.91.6:8000';
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -499,6 +499,10 @@ export interface FreelanceProposalItem {
   deliveryDays?: number | null;
   proposalNote?: string;
   status: string;
+  projectStatus?: string;
+  deliverableUrl?: string | null;
+  deliverableNote?: string | null;
+  paidAt?: string | null;
   createdAt?: string | null;
 }
 
@@ -569,5 +573,44 @@ export const toggleBookmarkFreelanceProject = async (projectId: string) => {
 
 export const getFreelanceMyWork = async (): Promise<FreelanceMyWorkResponse> => {
   const response = await api.get('/freelance/my-work');
+  return response.data;
+};
+
+export const getMyFreelanceContracts = async () => {
+  const response = await api.get('/freelance/my-contracts');
+  return response.data;
+};
+
+export const submitFreelanceDeliverable = async (
+  proposalId: string,
+  payload: {
+    deliverable_url: string;
+    deliverable_note?: string;
+  }
+) => {
+  const response = await api.post(
+    `/freelance/proposals/${proposalId}/deliver`,
+    payload
+  );
+  return response.data;
+};
+
+export const getDegrees = async (params?: {
+  search?: string;
+  category?: string;
+  level?: string;
+  max_installment?: number;
+}) => {
+  const response = await api.get('/degrees', { params });
+  return response.data;
+};
+
+export const enrollInDegree = async (degreeId: string, notes?: string) => {
+  const response = await api.post(`/degrees/${degreeId}/enroll`, { notes });
+  return response.data;
+};
+
+export const getMyDegreeEnrollments = async () => {
+  const response = await api.get('/degrees/enrollments/me');
   return response.data;
 };

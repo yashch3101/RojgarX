@@ -368,19 +368,39 @@ def list_freelance_proposals(
         .order_by(FreelanceProposal.created_at.desc())
         .all()
     )
+
+    profile_ids = [p.id for _, _, _, p in rows if p is not None]
+    skills_by_profile: dict[UUID, list[str]] = {}
+    if profile_ids:
+        for s in db.query(ProfileSkill).filter(ProfileSkill.profile_id.in_(profile_ids)).all():
+            if s.skill:
+                skills_by_profile.setdefault(s.profile_id, []).append(s.skill)
+
     return {
         "items": [
             {
                 "id": str(prop.id),
                 "project_id": str(proj.id),
                 "project_title": proj.title,
+                "project_status": proj.status,
                 "freelancer_id": str(u.id) if u else None,
                 "freelancer_name": (p.full_name if p and p.full_name else (u.email if u else "Student")),
                 "freelancer_email": u.email if u else None,
+                "freelancer_phone": p.phone if p else None,
+                "freelancer_headline": p.headline if p else None,
+                "freelancer_location": p.location if p else None,
+                "github_url": p.github_url if p else None,
+                "linkedin_url": p.linkedin_url if p else None,
+                "portfolio_url": p.portfolio_url if p else None,
+                "skills": skills_by_profile.get(p.id, []) if p else [],
                 "bid_amount": prop.bid_amount,
                 "delivery_days": prop.delivery_days,
                 "proposal_note": prop.proposal_note,
                 "status": prop.status,
+                "deliverable_url": getattr(prop, "deliverable_url", None),
+                "deliverable_note": getattr(prop, "deliverable_note", None),
+                "upi_id": getattr(prop, "upi_id", None),
+                "payout_utr": getattr(prop, "payout_utr", None),
                 "created_at": prop.created_at.isoformat() if prop.created_at else None,
             }
             for prop, proj, u, p in rows
@@ -406,17 +426,90 @@ def update_proposal_status(
     prop.status = payload.status
     project = db.query(FreelanceProject).filter(FreelanceProject.id == prop.project_id).first()
 
+    if payload.status == "accepted" and project:
+        project.status = "in_progress"
+        other_props = (
+            db.query(FreelanceProposal)
+            .filter(
+                FreelanceProposal.project_id == project.id,
+                FreelanceProposal.id != prop.id,
+                FreelanceProposal.status.in_(["submitted", "shortlisted"]),
+            )
+            .all()
+        )
+        for other in other_props:
+            other.status = "rejected"
+            if other.freelancer_id:
+                _notify_user(
+                    db=db,
+                    target_user_id=other.freelancer_id,
+                    title="Project Assigned to Another Freelancer",
+                    message=f"'{project.title}' has been assigned to another candidate.",
+                    notif_type="freelance_proposal",
+                )
+
     if prop.freelancer_id and project:
         _notify_user(
             db=db,
             target_user_id=prop.freelancer_id,
             title=f"Freelance Proposal {payload.status.title()}",
-            message=f"Your bid ({prop.bid_amount}) for '{project.title}' is now {payload.status}.",
+            message=f"Your bid ({prop.bid_amount}) for '{project.title}' is now {payload.status}. Open Freelance tab to start working & deliver.",
             notif_type="freelance_proposal",
         )
 
     db.commit()
-    return {"id": str(prop.id), "status": prop.status}
+    return {
+        "id": str(prop.id),
+        "status": prop.status,
+        "project_status": project.status if project else None,
+    }
+
+
+class PayoutReleasePayload(BaseModel):
+    payout_utr: Optional[str] = None
+
+
+@router.post("/freelance-proposals/{proposal_id}/complete-payout")
+def complete_proposal_payout(
+    proposal_id: UUID,
+    payload: Optional[PayoutReleasePayload] = None,
+    current_staff: User = Depends(_require_hr_or_recruiter),
+    db: Session = Depends(get_db),
+):
+    from datetime import datetime, timezone
+
+    prop = db.query(FreelanceProposal).filter(FreelanceProposal.id == proposal_id).first()
+    if not prop:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    if prop.status not in ("accepted", "delivered"):
+        raise HTTPException(status_code=400, detail="Only accepted or delivered work can be paid out")
+
+    utr = (payload.payout_utr or "").strip() if payload else ""
+    prop.status = "paid"
+    prop.payout_utr = utr or None
+    prop.paid_at = datetime.now(timezone.utc)
+
+    project = db.query(FreelanceProject).filter(FreelanceProject.id == prop.project_id).first()
+    if project:
+        project.status = "completed"
+
+    if prop.freelancer_id and project:
+        utr_text = f" (Ref/UTR: {utr})" if utr else ""
+        _notify_user(
+            db=db,
+            target_user_id=prop.freelancer_id,
+            title="Work Approved & Payout Released!",
+            message=f"Your work for '{project.title}' is approved and payout of {prop.bid_amount} has been released{utr_text}.",
+            notif_type="freelance_payout",
+        )
+
+    db.commit()
+    return {
+        "id": str(prop.id),
+        "status": prop.status,
+        "payout_utr": prop.payout_utr,
+        "project_status": project.status if project else "completed",
+    }
 
 
 # =========================================================

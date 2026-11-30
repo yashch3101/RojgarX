@@ -292,6 +292,8 @@ def get_freelance_my_work(
     current_user_id: uuid.UUID = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
+    import re
+
     stmt = (
         select(FreelanceProposal)
         .where(FreelanceProposal.freelancer_id == current_user_id)
@@ -309,6 +311,10 @@ def get_freelance_my_work(
             ).all()
         }
 
+    def _parse_amount(val: str) -> int:
+        nums = [int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", val or "")]
+        return nums[0] if nums else 0
+
     serialized_proposals = [
         {
             "id": str(pr.id),
@@ -318,17 +324,108 @@ def get_freelance_my_work(
             "deliveryDays": pr.delivery_days,
             "proposalNote": pr.proposal_note or "",
             "status": pr.status,
+            "deliverableUrl": getattr(pr, "deliverable_url", None),
+            "deliverableNote": getattr(pr, "deliverable_note", None),
+            "upiId": getattr(pr, "upi_id", None),
+            "payoutUtr": getattr(pr, "payout_utr", None),
+            "paidAt": pr.paid_at.isoformat() if getattr(pr, "paid_at", None) else None,
             "createdAt": pr.created_at.isoformat() if pr.created_at else None,
         }
         for pr in proposals
     ]
 
+    total_earned = sum(
+        _parse_amount(pr.bid_amount) for pr in proposals if pr.status == "paid"
+    )
+    pending_escrow = sum(
+        _parse_amount(pr.bid_amount)
+        for pr in proposals
+        if pr.status in ("accepted", "delivered")
+    )
+
     return {
         "proposals": serialized_proposals,
-        "activeWork": [p for p in serialized_proposals if p["status"] in ("shortlisted", "accepted")],
+        "activeWork": [
+            p
+            for p in serialized_proposals
+            if p["status"] in ("shortlisted", "accepted", "delivered")
+        ],
         "payouts": {
             "currency": "INR",
-            "totalEarned": 0,
-            "pendingEscrow": 0,
+            "totalEarned": total_earned,
+            "pendingEscrow": pending_escrow,
         },
     }
+
+
+class DeliverableSubmitPayload(BaseModel):
+    deliverable_url: str = Field(..., min_length=4)
+    deliverable_note: Optional[str] = None
+    upi_id: Optional[str] = None
+
+
+@router.get("/my-contracts")
+def get_my_freelance_contracts(
+    current_user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(FreelanceProposal, FreelanceProject)
+        .join(FreelanceProject, FreelanceProposal.project_id == FreelanceProject.id)
+        .filter(FreelanceProposal.freelancer_id == current_user_id)
+        .order_by(FreelanceProposal.created_at.desc())
+        .all()
+    )
+    return {
+        "items": [
+            {
+                "proposal_id": str(prop.id),
+                "project_id": str(proj.id),
+                "title": proj.title,
+                "client_name": proj.client_name,
+                "bid_amount": prop.bid_amount,
+                "delivery_days": prop.delivery_days,
+                "status": prop.status,
+                "project_status": proj.status,
+                "deliverable_url": getattr(prop, "deliverable_url", None),
+                "deliverable_note": getattr(prop, "deliverable_note", None),
+                "upi_id": getattr(prop, "upi_id", None),
+                "payout_utr": getattr(prop, "payout_utr", None),
+                "paid_at": prop.paid_at.isoformat() if getattr(prop, "paid_at", None) else None,
+            }
+            for prop, proj in rows
+        ]
+    }
+
+
+@router.post("/proposals/{proposal_id}/deliver")
+def submit_freelance_deliverable(
+    proposal_id: uuid.UUID,
+    payload: DeliverableSubmitPayload,
+    current_user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    prop = (
+        db.query(FreelanceProposal)
+        .filter(
+            FreelanceProposal.id == proposal_id,
+            FreelanceProposal.freelancer_id == current_user_id,
+        )
+        .first()
+    )
+    if not prop:
+        raise HTTPException(status_code=404, detail="Contract not found")
+    if prop.status not in ("accepted", "delivered"):
+        raise HTTPException(
+            status_code=400,
+            detail="Project must be accepted before submitting work",
+        )
+
+    prop.deliverable_url = payload.deliverable_url.strip()
+    prop.deliverable_note = (payload.deliverable_note or "").strip()
+    if payload.upi_id and payload.upi_id.strip():
+        prop.upi_id = payload.upi_id.strip()
+    prop.status = "delivered"
+
+    db.commit()
+    return {"proposal_id": str(prop.id), "status": prop.status}

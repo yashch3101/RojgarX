@@ -9,9 +9,12 @@ import {
   TextInput,
   Modal,
   Alert,
-  ActivityIndicator
+  ActivityIndicator,
+  RefreshControl
 } from 'react-native';
 import {
+  getDegrees,
+  getMyDegreeEnrollments,
   getNotifications,
   markAllNotificationsRead,
   markNotificationRead,
@@ -146,7 +149,40 @@ const DegreeScreen = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
 
-  const [degrees] = useState<DegreeProgram[]>(INITIAL_DEGREES);
+  const [degrees, setDegrees] = useState<DegreeProgram[]>(INITIAL_DEGREES);
+  const [loadingDegrees, setLoadingDegrees] = useState<boolean>(false);
+  const [myEnrollments, setMyEnrollments] = useState<any[]>([]);
+
+  const loadDegreesAndEnrollments = useCallback(async () => {
+    try {
+      setLoadingDegrees(true);
+      const [degRes, enrRes] = await Promise.allSettled([
+        getDegrees(),
+        getMyDegreeEnrollments(),
+      ]);
+      if (degRes.status === 'fulfilled' && Array.isArray(degRes.value?.items)) {
+        setDegrees(degRes.value.items);
+        if (degRes.value.items.length >= 2) {
+          setCompareIds((prev) =>
+            prev.length >= 2 && degRes.value.items.some((d: any) => d.id === prev[0])
+              ? prev
+              : [degRes.value.items[0].id, degRes.value.items[1].id]
+          );
+        }
+      }
+      if (enrRes.status === 'fulfilled' && Array.isArray(enrRes.value?.items)) {
+        setMyEnrollments(enrRes.value.items);
+      }
+    } catch (err) {
+      console.error('Failed to load degrees:', err);
+    } finally {
+      setLoadingDegrees(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDegreesAndEnrollments();
+  }, [loadDegreesAndEnrollments]);
   const [activeFilter, setActiveFilter] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [showAllDegrees, setShowAllDegrees] = useState<boolean>(false);
@@ -157,7 +193,7 @@ const DegreeScreen = () => {
   const [filterModalVisible, setFilterModalVisible] = useState<boolean>(false);
   const [enrollmentsModalVisible, setEnrollmentsModalVisible] = useState<boolean>(false);
   const [selectedLevel, setSelectedLevel] = useState<'All' | 'UG Degree' | 'PG Degree'>('All');
-  const [maxBudgetPerSem, setMaxBudgetPerSem] = useState<number>(50000);
+  const [maxBudgetPerSem, setMaxBudgetPerSem] = useState<number>(200000);
 
   // Degree Screen Notifications state
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -214,8 +250,23 @@ const DegreeScreen = () => {
         return;
       }
       loadNotifications();
+      loadDegreesAndEnrollments();
     }, [loadNotifications])
   );
+
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+
+  const onRefresh = useCallback(async () => {
+    try {
+      setRefreshing(true);
+      await Promise.all([
+        loadDegreesAndEnrollments(),
+        loadNotifications(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadDegreesAndEnrollments, loadNotifications]);
 
   const handleOpenNotifications = async () => {
     setNotifModalVisible(true);
@@ -340,6 +391,15 @@ const DegreeScreen = () => {
         contentContainerStyle={{ paddingTop: 15 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#FF6B00"
+            colors={['#FF6B00']}
+            progressBackgroundColor="#0E1629"
+          />
+        }
       >
         {/* 1. Global Header */}
         <View style={styles.header}>
@@ -526,7 +586,7 @@ const DegreeScreen = () => {
               onPress={() => {
                 setActiveFilter('All');
                 setSelectedLevel('All');
-                setMaxBudgetPerSem(50000);
+                setMaxBudgetPerSem(200000);
                 setSearchQuery('');
               }}
             >
@@ -772,14 +832,14 @@ const DegreeScreen = () => {
 
             <Text style={styles.filterGroupTitle}>Max Fee per Installment</Text>
             <View style={styles.wrapRow}>
-              {[15000, 25000, 35000, 50000].map((cap) => (
+              {[25000, 50000, 75000, 100000, 200000].map((cap) => (
                 <TouchableOpacity
                   key={cap}
                   style={[styles.choicePill, maxBudgetPerSem === cap && styles.choicePillActive]}
                   onPress={() => setMaxBudgetPerSem(cap)}
                 >
                   <Text style={[styles.choicePillText, maxBudgetPerSem === cap && { color: '#FFF' }]}>
-                    Up to ₹{cap.toLocaleString('en-IN')}
+                    {cap === 200000 ? 'Any Budget' : `Up to ₹${cap.toLocaleString('en-IN')}`}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -810,9 +870,46 @@ const DegreeScreen = () => {
                 <Ionicons name="close" size={22} color="#94A3B8" />
               </TouchableOpacity>
             </View>
-            <Text style={styles.emptyText}>
-              You haven&apos;t enrolled in any degree program yet. Open any degree & tap &quot;View Details&quot; to explore and apply.
-            </Text>
+            {myEnrollments.length === 0 ? (
+              <Text style={styles.emptyText}>
+                You haven&apos;t enrolled in any degree program yet. Open any degree &amp; tap &quot;View Details&quot; to explore and apply.
+              </Text>
+            ) : (
+              <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
+                {myEnrollments.map((enr) => (
+                  <View
+                    key={enr.id}
+                    style={{
+                      backgroundColor: '#050B14',
+                      borderWidth: 1,
+                      borderColor: '#1E293B',
+                      borderRadius: 12,
+                      padding: 12,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700', flex: 1 }}>
+                        {enr.degree?.title}
+                      </Text>
+                      <Text
+                        style={{
+                          color: enr.status === 'enrolled' ? '#10B981' : '#FF6B00',
+                          fontSize: 11,
+                          fontWeight: '700',
+                          textTransform: 'uppercase',
+                        }}
+                      >
+                        {enr.status}
+                      </Text>
+                    </View>
+                    <Text style={{ color: '#94A3B8', fontSize: 12, marginTop: 2 }}>
+                      {enr.degree?.university} • {enr.degree?.duration}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
+            )}
           </View>
         </View>
       </Modal>

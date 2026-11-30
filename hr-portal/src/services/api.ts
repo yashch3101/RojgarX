@@ -46,8 +46,13 @@ export const updateProposalStatus = (proposalId: string, status: string) =>
 
 // Degrees (Public/Portal CRUD + Enrollments)
 export const getDegrees = (params?: { search?: string; category?: string }) =>
-  api.get('/degrees', { params });
+  api.get('/degrees', { params: { include_inactive: true, ...params } });
 export const createDegree = (payload: any) => api.post('/degrees', payload);
+export const fetchDegrees = () => api.get('/degrees?include_inactive=true');
+export const toggleDegree = (degreeId: string) =>
+  api.patch(`/degrees/${degreeId}/toggle`);
+export const deleteDegree = (degreeId: string) =>
+  api.delete(`/degrees/${degreeId}`);
 export const getHrDegreeEnrollments = () => api.get('/hr/degree-enrollments');
 export const updateDegreeEnrollmentStatus = (enrollmentId: string, status: string) =>
   api.patch(`/hr/degree-enrollments/${enrollmentId}/status`, { status });
@@ -55,3 +60,8 @@ export const updateDegreeEnrollmentStatus = (enrollmentId: string, status: strin
 export const getHrFreelanceProjects = () => api.get('/hr/freelance-projects');
 export const createHrFreelanceProject = (payload: any) =>
   api.post('/hr/freelance-projects', payload);
+
+export const completeProposalPayout = (proposalId: string, payout_utr?: string) =>
+  api.post(`/hr/freelance-proposals/${proposalId}/complete-payout`, {
+    payout_utr: payout_utr || null,
+  });
