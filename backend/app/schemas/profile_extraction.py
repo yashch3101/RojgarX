@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import Optional, List
 
 
@@ -13,6 +13,16 @@ class ProjectData(BaseModel):
     technologies: Optional[str] = None
     project_url: Optional[str] = None
     github_url: Optional[str] = None
+
+    @field_validator("technologies", mode="before")
+    @classmethod
+    def normalize_technologies(cls, v):
+        if v is None:
+            return None
+        if isinstance(v, list):
+            parts = [str(item).strip() for item in v if item is not None and str(item).strip()]
+            return ", ".join(parts) if parts else None
+        return str(v).strip() or None
 
 
 class ExperienceData(BaseModel):

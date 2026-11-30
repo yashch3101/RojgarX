@@ -27,6 +27,10 @@ from app.models.freelance import (
     FreelanceProposal,
     SavedFreelanceProject,
 )
+from app.models.degree import (
+    DegreeProgram,
+    DegreeEnrollment,
+)
 
 
 __all__ = [
@@ -53,5 +57,7 @@ __all__ = [
     "Notification",
     "FreelanceProject",
     "FreelanceProposal",
-    "SavedFreelanceProject"
+    "SavedFreelanceProject",
+    "DegreeProgram",
+    "DegreeEnrollment",
 ]

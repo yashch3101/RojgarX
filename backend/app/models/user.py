@@ -54,3 +54,10 @@ class User(Base):
         nullable=True, 
         index=True
     )
+
+    role: Mapped[str] = mapped_column(
+        String(30),
+        default="student",
+        nullable=False,
+        index=True,
+    )

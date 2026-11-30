@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, ScrollView, Modal } from 'react-native';
+import { View, Text, StyleSheet, Image, TouchableOpacity, ScrollView, Modal, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import SearchAndFilter from '../components/SearchAndFilter';
@@ -49,13 +49,19 @@ const HomeScreen = () => {
   const [viewMode, setViewMode] = useState<FeedViewMode>('recommended_preview');
   const [page, setPage] = useState<number>(1);
   const [hasMore, setHasMore] = useState<boolean>(false);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
 
   const loadNotifications = useCallback(async () => {
     try {
       const res = await getNotifications(20);
       setNotifications(res.items || []);
       setUnreadCount(res.unread_count ?? 0);
-    } catch (error) {
+    } catch (error: any) {
+      if (error?.response?.status === 401) {
+        setNotifications([]);
+        setUnreadCount(0);
+        return;
+      }
       console.error('Failed to load notifications:', error);
     }
   }, []);
@@ -154,7 +160,13 @@ const HomeScreen = () => {
         setJobs((prev) => (append ? [...prev, ...(res.items || [])] : res.items || []));
         setPage(targetPage);
         setHasMore(Boolean(res.has_next));
-      } catch (error) {
+      } catch (error: any) {
+        if (error?.response?.status === 401) {
+          if (!append) setJobs([]);
+          setHasMore(false);
+          setLoading(false);
+          return;
+        }
         console.error('Failed to load jobs:', error);
         if (!append) setJobs([]);
       } finally {
@@ -220,6 +232,18 @@ const HomeScreen = () => {
     fetchJobsFeed(searchQuery, activeFilter, viewMode, advancedFilters, page + 1, true);
   };
 
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        fetchJobsFeed(searchQuery, activeFilter, viewMode, advancedFilters, 1, false),
+        loadNotifications(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchJobsFeed, searchQuery, activeFilter, viewMode, advancedFilters, loadNotifications]);
+
   const isFirstFocus = React.useRef(true);
 
   useFocusEffect(
@@ -229,12 +253,24 @@ const HomeScreen = () => {
         return;
       }
       fetchJobsFeed(searchQuery, activeFilter, viewMode, advancedFilters, 1, false);
-    }, [fetchJobsFeed, searchQuery, activeFilter, viewMode, advancedFilters])
+      loadNotifications();
+    }, [fetchJobsFeed, searchQuery, activeFilter, viewMode, advancedFilters, loadNotifications])
   );
 
   return (
     <View style={[styles.mainWrapper, { paddingTop: insets.top }]}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor="#FF6B00"
+            colors={['#FF6B00']}
+          />
+        }
+      >
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
@@ -299,7 +335,7 @@ const HomeScreen = () => {
           isShowingAllRecommended={viewMode === 'recommended_all'}
           isShowingAllJobs={viewMode === 'all_jobs'}
           isShowingSavedJobs={viewMode === 'saved_jobs'}
-          hasMore={hasMore}
+          hasMore={viewMode !== 'recommended_preview' && hasMore}
           onLoadMore={handleLoadMore}
         />
       </ScrollView>

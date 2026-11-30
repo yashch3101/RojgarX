@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class SkillExtraction(BaseModel):
@@ -12,6 +12,16 @@ class ProjectExtraction(BaseModel):
     technologies: str | None = None
     project_url: str | None = None
     github_url: str | None = None
+
+    @field_validator("technologies", mode="before")
+    @classmethod
+    def normalize_technologies(cls, v):
+        if v is None:
+            return None
+        if isinstance(v, list):
+            parts = [str(item).strip() for item in v if item is not None and str(item).strip()]
+            return ", ".join(parts) if parts else None
+        return str(v).strip() or None
 
 
 class ExperienceExtraction(BaseModel):
