@@ -635,3 +635,24 @@ export const updateMyProfile = async (payload: {
   const response = await api.patch('/auth/me', payload);
   return response.data;
 };
+
+export const uploadMyAvatar = async (imageUri: string): Promise<UserProfile> => {
+  const filename = imageUri.split('/').pop() || 'avatar.jpg';
+  const match = /\.(\w+)$/.exec(filename);
+  const ext = match ? match[1].toLowerCase() : 'jpg';
+  const mimeType = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+
+  const formData = new FormData();
+  formData.append('file', {
+    uri: imageUri,
+    name: filename,
+    type: mimeType,
+  } as any);
+
+  const response = await api.post('/auth/upload-avatar', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+  return response.data;
+};

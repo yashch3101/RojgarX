@@ -2,6 +2,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 from uuid import UUID
 
+import os
+import uuid
+from fastapi import File, Request, UploadFile
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -310,4 +314,59 @@ def update_me(
     db.commit()
     db.refresh(user)
     db.refresh(profile)
+    return _build_me_response(user, profile)
+
+
+ALLOWED_IMAGE_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+
+
+@router.post("/upload-avatar")
+async def upload_avatar(
+    request: Request,
+    file: UploadFile = File(...),
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    ext = ALLOWED_IMAGE_TYPES.get((file.content_type or "").lower())
+    if not ext:
+        raise HTTPException(
+            status_code=400,
+            detail="Only JPG, PNG, or WEBP images are allowed.",
+        )
+
+    content = await file.read()
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Image must be under 5MB.")
+
+    os.makedirs("uploads/avatars", exist_ok=True)
+    filename = f"{user_id}_{uuid.uuid4().hex[:10]}{ext}"
+    filepath = os.path.join("uploads", "avatars", filename)
+
+    with open(filepath, "wb") as f:
+        f.write(content)
+
+    base_url = str(request.base_url).rstrip("/")
+    photo_url = f"{base_url}/uploads/avatars/{filename}"
+
+    uid = UUID(user_id)
+    user = db.query(User).filter(User.id == uid).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    profile = db.query(Profile).filter(Profile.user_id == uid).first()
+    if not profile:
+        profile = Profile(user_id=uid, email=user.email)
+        db.add(profile)
+        db.flush()
+
+    profile.profile_photo_url = photo_url
+    db.commit()
+    db.refresh(user)
+    db.refresh(profile)
+
     return _build_me_response(user, profile)
