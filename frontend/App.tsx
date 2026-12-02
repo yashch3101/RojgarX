@@ -28,6 +28,9 @@ import BottomNavBar from './src/components/BottomNavBar';
 import JobDetailScreen from './src/screens/JobDetailScreen';
 import AuthCheckScreen from './src/screens/AuthCheckScreen';
 import DegreeDetailScreen from './src/screens/DegreeDetailScreen';
+import SettingsScreen from './src/screens/SettingsScreen';
+import TermsScreen from './src/screens/TermsScreen';
+import PrivacyPolicyScreen from './src/screens/PrivacyPolicyScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -74,6 +77,9 @@ const App = () => {
           <Stack.Screen name="WelcomeFinal" component={WelcomeFinalScreen} />
           <Stack.Screen name="JobDetail" component={JobDetailScreen} options={{ headerShown: false }} />
           <Stack.Screen name="DegreeDetail" component={DegreeDetailScreen} options={{ headerShown: false }} />
+          <Stack.Screen name="Settings" component={SettingsScreen} options={{ headerShown: false }} />
+          <Stack.Screen name="Terms" component={TermsScreen} options={{ headerShown: false }} />
+          <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} options={{ headerShown: false }} />
           
           <Stack.Screen name="MainTabs" component={MainTabNavigator} />
 

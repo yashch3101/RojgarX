@@ -1,7 +1,7 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const API_BASE_URL = 'http://10.191.91.6:8000';
+const API_BASE_URL = 'http://40.40.5.241:8000';
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -612,5 +612,26 @@ export const enrollInDegree = async (degreeId: string, notes?: string) => {
 
 export const getMyDegreeEnrollments = async () => {
   const response = await api.get('/degrees/enrollments/me');
+  return response.data;
+};
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  full_name: string;
+  avatar_url: string;
+  role?: string;
+}
+
+export const getMyProfile = async (): Promise<UserProfile> => {
+  const response = await api.get('/auth/me');
+  return response.data;
+};
+
+export const updateMyProfile = async (payload: {
+  full_name?: string;
+  avatar_url?: string;
+}): Promise<UserProfile> => {
+  const response = await api.patch('/auth/me', payload);
   return response.data;
 };

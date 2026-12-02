@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import SearchAndFilter from '../components/SearchAndFilter';
 import RecommendedJobs from '../components/RecommendedJobs';
+import ProfileDrawer from '../components/ProfileDrawer';
 import {
   AdvancedJobFilters,
   getAllJobs,
@@ -17,6 +18,8 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   NotificationItem,
+  getMyProfile,
+  UserProfile,
 } from '../services/api';
 import { registerForPushNotificationsAsync } from '../services/pushNotifications';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -50,6 +53,23 @@ const HomeScreen = () => {
   const [page, setPage] = useState<number>(1);
   const [hasMore, setHasMore] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [drawerVisible, setDrawerVisible] = useState<boolean>(false);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+
+  const loadUserProfile = useCallback(async () => {
+    try {
+      const profileData = await getMyProfile();
+      setUserProfile(profileData);
+    } catch (error: any) {
+      if (error?.response?.status !== 401) {
+        console.error('Failed to load user profile:', error);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    loadUserProfile();
+  }, [loadUserProfile]);
 
   const loadNotifications = useCallback(async () => {
     try {
@@ -238,11 +258,12 @@ const HomeScreen = () => {
       await Promise.all([
         fetchJobsFeed(searchQuery, activeFilter, viewMode, advancedFilters, 1, false),
         loadNotifications(),
+        loadUserProfile(),
       ]);
     } finally {
       setRefreshing(false);
     }
-  }, [fetchJobsFeed, searchQuery, activeFilter, viewMode, advancedFilters, loadNotifications]);
+  }, [fetchJobsFeed, searchQuery, activeFilter, viewMode, advancedFilters, loadNotifications, loadUserProfile]);
 
   const isFirstFocus = React.useRef(true);
 
@@ -254,6 +275,7 @@ const HomeScreen = () => {
       }
       fetchJobsFeed(searchQuery, activeFilter, viewMode, advancedFilters, 1, false);
       loadNotifications();
+      loadUserProfile();
     }, [fetchJobsFeed, searchQuery, activeFilter, viewMode, advancedFilters, loadNotifications])
   );
 
@@ -303,10 +325,14 @@ const HomeScreen = () => {
               )}
             </TouchableOpacity>
 
-            <TouchableOpacity activeOpacity={0.7}>
+            <TouchableOpacity activeOpacity={0.7} onPress={() => setDrawerVisible(true)}>
               <View>
                 <Image
-                  source={{ uri: 'https://randomuser.me/api/portraits/men/32.jpg' }}
+                  source={{
+                    uri:
+                      userProfile?.avatar_url ||
+                      'https://ui-avatars.com/api/?name=RX&background=FF6B00&color=fff&rounded=true&bold=true',
+                  }}
                   style={styles.profilePic}
                 />
                 <View style={styles.onlineIndicator} />
@@ -394,6 +420,14 @@ const HomeScreen = () => {
           </View>
         </View>
       </Modal>
+
+      <ProfileDrawer
+        visible={drawerVisible}
+        onClose={() => setDrawerVisible(false)}
+        profile={userProfile}
+        onProfileUpdated={(updated) => setUserProfile(updated)}
+        navigation={navigation.getParent() || navigation}
+      />
     </View>
   );
 };

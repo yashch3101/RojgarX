@@ -1,6 +1,9 @@
 from datetime import datetime, timedelta, timezone
+from typing import Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -238,25 +241,73 @@ def verify_otp_endpoint(
         ),
     }
 
+class ProfileUpdatePayload(BaseModel):
+    full_name: Optional[str] = None
+    avatar_url: Optional[str] = None
+
+
+def _build_me_response(user: User, profile: Optional[Profile]) -> dict:
+    raw_name = (
+        (profile.full_name if profile and profile.full_name else None)
+        or user.email.split("@")[0]
+    )
+    fallback_avatar = (
+        f"https://ui-avatars.com/api/?name={raw_name.replace(' ', '+')}&background=FF6B00&color=fff&rounded=true&bold=true"
+    )
+    avatar = (
+        (profile.profile_photo_url if profile and profile.profile_photo_url else None)
+        or fallback_avatar
+    )
+    return {
+        "id": str(user.id),
+        "email": user.email,
+        "full_name": raw_name,
+        "avatar_url": avatar,
+        "role": getattr(user, "role", "student"),
+        "is_email_verified": user.is_email_verified,
+        "onboarding_completed": user.onboarding_completed,
+        "next_route": get_next_route(user.onboarding_completed),
+    }
+
+
 @router.get("/me")
 def get_me(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
-    user = db.query(User).filter(User.id == user_id).first()
-
+    uid = UUID(user_id)
+    user = db.query(User).filter(User.id == uid).first()
     if not user:
-        raise HTTPException(
-            status_code=404,
-            detail="User not found",
-        )
+        raise HTTPException(status_code=404, detail="User not found")
 
-    return {
-        "id": str(user.id),
-        "email": user.email,
-        "is_email_verified": user.is_email_verified,
-        "onboarding_completed": user.onboarding_completed,
-        "next_route": get_next_route(
-            user.onboarding_completed
-        ),
-    }
+    profile = db.query(Profile).filter(Profile.user_id == uid).first()
+    return _build_me_response(user, profile)
+
+
+@router.patch("/me")
+def update_me(
+    payload: ProfileUpdatePayload,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    uid = UUID(user_id)
+    user = db.query(User).filter(User.id == uid).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    profile = db.query(Profile).filter(Profile.user_id == uid).first()
+    if not profile:
+        profile = Profile(user_id=uid, email=user.email)
+        db.add(profile)
+        db.flush()
+
+    if payload.full_name is not None and payload.full_name.strip():
+        profile.full_name = payload.full_name.strip()
+
+    if payload.avatar_url is not None and payload.avatar_url.strip():
+        profile.profile_photo_url = payload.avatar_url.strip()
+
+    db.commit()
+    db.refresh(user)
+    db.refresh(profile)
+    return _build_me_response(user, profile)
