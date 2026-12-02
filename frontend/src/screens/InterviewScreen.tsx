@@ -16,7 +16,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   Ionicons,
-  MaterialCommunityIcons,
   Feather,
 } from '@expo/vector-icons';
 import {
@@ -403,18 +402,6 @@ const displayedNotifications = useMemo(() => {
 
           <View style={styles.headerRight}>
             <TouchableOpacity
-              style={styles.aiCoachButton}
-              activeOpacity={0.7}
-            >
-              <MaterialCommunityIcons
-                name="robot-outline"
-                size={16}
-                color="#FF6B00"
-              />
-              <Text style={styles.aiCoachText}>AI Coach</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
               style={styles.bellContainer}
               activeOpacity={0.7}
               onPress={handleOpenNotifications}
@@ -429,16 +416,14 @@ const displayedNotifications = useMemo(() => {
               )}
             </TouchableOpacity>
 
-            <TouchableOpacity activeOpacity={0.7}>
-              <View>
-                <Image
-                  source={{
-                    uri: 'https://randomuser.me/api/portraits/men/32.jpg',
-                  }}
-                  style={styles.profilePic}
-                />
-                <View style={styles.onlineIndicator} />
-              </View>
+            <TouchableOpacity
+              style={styles.calendarBtn}
+              activeOpacity={0.8}
+              onPress={() => navigation.navigate('InterviewHistory')}
+            >
+              <Feather name="clock" size={14} color="#FF6B00" />
+              <Text style={styles.calendarBtnText}>History</Text>
+              <Feather name="arrow-right" size={13} color="#FF6B00" />
             </TouchableOpacity>
           </View>
         </View>
@@ -454,16 +439,6 @@ const displayedNotifications = useMemo(() => {
               Your scheduled and past interviews
             </Text>
           </View>
-
-          <TouchableOpacity
-            style={styles.calendarBtn}
-            activeOpacity={0.8}
-            onPress={() => navigation.navigate('InterviewHistory')}
-          >
-            <Feather name="clock" size={14} color="#FF6B00" />
-            <Text style={styles.calendarBtnText}>History</Text>
-            <Feather name="arrow-right" size={13} color="#FF6B00" />
-          </TouchableOpacity>
         </View>
 
         {/* =====================================================

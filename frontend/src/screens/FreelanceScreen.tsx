@@ -15,7 +15,7 @@ import {
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
+import { Ionicons, Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   getFreelanceProjects,
@@ -484,16 +484,6 @@ const FreelanceScreen = () => {
           </View>
 
           <View style={styles.headerRight}>
-            <TouchableOpacity style={styles.aiCoachButton} activeOpacity={0.7}>
-              <MaterialCommunityIcons
-                name="robot-outline"
-                size={16}
-                color="#FF6B00"
-                style={{ marginRight: 4 }}
-              />
-              <Text style={styles.aiCoachText}>AI Coach</Text>
-            </TouchableOpacity>
-
             <TouchableOpacity
               style={styles.bellContainer}
               activeOpacity={0.7}
@@ -509,19 +499,23 @@ const FreelanceScreen = () => {
               )}
             </TouchableOpacity>
 
-            <TouchableOpacity activeOpacity={0.7}>
-              <View>
-                <Image
-                  source={{ uri: 'https://randomuser.me/api/portraits/men/32.jpg' }}
-                  style={styles.profilePic}
-                />
-                <View style={styles.onlineIndicator} />
-              </View>
+            <TouchableOpacity
+              style={styles.postBtn}
+              activeOpacity={0.8}
+              onPress={() => setPostModalVisible(true)}
+            >
+              <Feather
+                name="plus-circle"
+                size={14}
+                color="#FF6B00"
+                style={{ marginRight: 6 }}
+              />
+              <Text style={styles.postBtnText}>Post a Project</Text>
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* 2. Page Title & Post Button */}
+        {/* 2. Page Title */}
         <View style={styles.pageTitleSection}>
           <View style={styles.titleTextWrapper}>
             <Text style={styles.pageTitle}>Freelance</Text>
@@ -529,20 +523,6 @@ const FreelanceScreen = () => {
               Find freelance projects and work on your terms
             </Text>
           </View>
-
-          <TouchableOpacity
-            style={styles.postBtn}
-            activeOpacity={0.8}
-            onPress={() => setPostModalVisible(true)}
-          >
-            <Feather
-              name="plus-circle"
-              size={14}
-              color="#FF6B00"
-              style={{ marginRight: 6 }}
-            />
-            <Text style={styles.postBtnText}>Post a Project</Text>
-          </TouchableOpacity>
         </View>
 
         {/* 3. Search Bar */}

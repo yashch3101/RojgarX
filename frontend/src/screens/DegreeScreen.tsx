@@ -22,7 +22,7 @@ import {
 } from '../services/api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
+import { Ionicons, Feather } from '@expo/vector-icons';
 import { DegreeProgram } from './DegreeDetailScreen';
 
 const INITIAL_DEGREES: DegreeProgram[] = [
@@ -411,16 +411,8 @@ const DegreeScreen = () => {
               Learn Today, Lead Tomorrow.
             </Text>
           </View>
+
           <View style={styles.headerRight}>
-            <TouchableOpacity style={styles.aiCoachButton}>
-              <MaterialCommunityIcons
-                name="robot-outline"
-                size={18}
-                color="#FF6B00"
-                style={{ marginRight: 4 }}
-              />
-              <Text style={styles.aiCoachText}>AI Coach</Text>
-            </TouchableOpacity>
             <TouchableOpacity
               style={styles.bellContainer}
               activeOpacity={0.7}
@@ -434,15 +426,6 @@ const DegreeScreen = () => {
                   </Text>
                 </View>
               )}
-            </TouchableOpacity>
-            <TouchableOpacity>
-              <View>
-                <Image
-                  source={{ uri: 'https://randomuser.me/api/portraits/men/32.jpg' }}
-                  style={styles.profilePic}
-                />
-                <View style={styles.onlineIndicator} />
-              </View>
             </TouchableOpacity>
           </View>
         </View>
