@@ -50,6 +50,7 @@ from app.api.routes.jobs import router as jobs_router
 from app.api.routes.notifications import router as notifications_router
 from app.api.routes.freelance import router as freelance_router
 from app.api.routes import degree, hr
+from app.api.routes.ai_coach import router as ai_coach_router
 
 
 app = FastAPI(
@@ -92,6 +93,7 @@ app.include_router(notifications_router)
 app.include_router(freelance_router)
 app.include_router(degree.router)
 app.include_router(hr.router)
+app.include_router(ai_coach_router)
 
 
 @app.get("/")

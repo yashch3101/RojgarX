@@ -656,3 +656,16 @@ export const uploadMyAvatar = async (imageUri: string): Promise<UserProfile> => 
   });
   return response.data;
 };
+
+export interface CoachChatTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export const askAiCoach = async (
+  message: string,
+  history: CoachChatTurn[] = []
+): Promise<{ reply: string }> => {
+  const response = await api.post('/ai-coach/chat', { message, history });
+  return response.data;
+};

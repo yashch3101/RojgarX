@@ -305,7 +305,11 @@ const HomeScreen = () => {
           </View>
 
           <View style={styles.headerRight}>
-            <TouchableOpacity style={styles.aiCoachButton} activeOpacity={0.7}>
+            <TouchableOpacity
+              style={styles.aiCoachButton}
+              activeOpacity={0.7}
+              onPress={() => (navigation.getParent() || navigation).navigate('AICoach')}
+            >
               <MaterialCommunityIcons name="robot-outline" size={16} color="#FF6B00" />
               <Text style={styles.aiCoachText}>AI Coach</Text>
             </TouchableOpacity>
