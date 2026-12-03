@@ -14,6 +14,8 @@ import {
   ExternalLink,
   RefreshCw,
   Trash2,
+  Video,
+  Calendar,
 } from 'lucide-react';
 import {
   sendOtp,
@@ -35,6 +37,9 @@ import {
   deleteDegree,
   getHrDegreeEnrollments,
   updateDegreeEnrollmentStatus,
+  getHrScheduledInterviews,
+  scheduleHrInterview,
+  updateHrScheduledInterview,
 } from './services/api';
 
 export default function App() {
@@ -97,6 +102,24 @@ export default function App() {
   const [degrees, setDegrees] = useState([]);
   const [enrollments, setEnrollments] = useState([]);
   const [showDegreeForm, setShowDegreeForm] = useState(false);
+  const [scheduledInterviews, setScheduledInterviews] = useState([]);
+  const [showInterviewForm, setShowInterviewForm] = useState(false);
+  const [interviewForm, setInterviewForm] = useState({
+    candidate_email: '',
+    company_name: '',
+    role_title: '',
+    location: '',
+    scheduled_date: '20 May 2026',
+    scheduled_time: '11:00 AM IST',
+    round_type: 'Technical',
+    duration_mins: 45,
+    interviewer_name: '',
+    interviewer_role: 'Hiring Panel',
+    meeting_url: 'https://meet.google.com/',
+    notes: 'Join 5 mins early via Laptop/Desktop browser with working mic & camera.',
+    send_as_invite: true,
+  });
+
   const [degreeForm, setDegreeForm] = useState({
     title: '',
     category: 'B.Tech',
@@ -174,6 +197,9 @@ export default function App() {
         ]);
         setDegrees(degRes.data.items || []);
         setEnrollments(enrRes.data.items || []);
+      } else if (tab === 'interviews') {
+        const res = await getHrScheduledInterviews();
+        setScheduledInterviews(res.data.items || []);
       }
     } catch (err) {
       notify(err?.response?.data?.detail || 'Data load failed', 'error');
@@ -386,6 +412,51 @@ export default function App() {
     }
   };
 
+  // Scheduled Interviews Handlers
+  const handleScheduleInterview = async (e) => {
+    e.preventDefault();
+    if (!interviewForm.meeting_url.includes('meet.google.com')) {
+      notify('Valid Google Meet link daalo (https://meet.google.com/...)', 'error');
+      return;
+    }
+    try {
+      await scheduleHrInterview({
+        ...interviewForm,
+        duration_mins: Number(interviewForm.duration_mins) || 45,
+      });
+      notify('Interview scheduled! Candidate ko app mein notification bhej di gayi hai.');
+      setShowInterviewForm(false);
+      setInterviewForm((prev) => ({
+        ...prev,
+        candidate_email: '',
+        role_title: '',
+        meeting_url: 'https://meet.google.com/',
+      }));
+      loadTabData('interviews');
+    } catch (err) {
+      notify(err?.response?.data?.detail || 'Interview schedule failed', 'error');
+    }
+  };
+
+  const handleUpdateInterviewStatus = async (id, tab_status, score_out_of_five = null) => {
+    try {
+      await updateHrScheduledInterview(id, {
+        tab_status,
+        ...(score_out_of_five !== null ? { score_out_of_five } : {}),
+      });
+      notify(`Interview marked as ${tab_status} & candidate notified!`);
+      loadTabData('interviews');
+    } catch (err) {
+      notify(err?.response?.data?.detail || 'Failed to update interview', 'error');
+    }
+  };
+
+  const openScheduleForStudent = (studentEmail) => {
+    setInterviewForm((prev) => ({ ...prev, candidate_email: studentEmail }));
+    setShowInterviewForm(true);
+    setActiveTab('interviews');
+  };
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-[#050B14] flex items-center justify-center text-slate-300">
@@ -476,6 +547,7 @@ export default function App() {
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
     { id: 'students', label: 'Students Talent', icon: Users },
     { id: 'jobs', label: 'Jobs & Hiring', icon: Briefcase },
+    { id: 'interviews', label: 'Interviews (Meet)', icon: Video },
     { id: 'freelance', label: 'Freelance Bids', icon: Laptop },
     { id: 'degrees', label: 'Degrees & Universities', icon: GraduationCap },
   ];
@@ -657,7 +729,8 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="flex gap-3 mt-4 pt-3 border-t border-[#1E293B] text-xs">
+                  <div className="flex items-center justify-between gap-3 mt-4 pt-3 border-t border-[#1E293B] text-xs">
+                    <div className="flex gap-3">
                     {st.github_url && (
                       <a href={st.github_url} target="_blank" rel="noreferrer" className="text-[#FF6B00] flex items-center gap-1">
                         GitHub <ExternalLink size={11} />
@@ -673,6 +746,14 @@ export default function App() {
                         Portfolio <ExternalLink size={11} />
                       </a>
                     )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openScheduleForStudent(st.email)}
+                      className="px-2.5 py-1 rounded-lg bg-[#FF6B00]/15 border border-[#FF6B00]/40 text-[#FF6B00] font-bold hover:bg-[#FF6B00] hover:text-white transition"
+                    >
+                      + Schedule Meet
+                    </button>
                   </div>
                 </div>
               ))}
@@ -834,6 +915,243 @@ export default function App() {
                   </button>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+
+        {/* TAB: INTERVIEWS (GOOGLE MEET) */}
+        {activeTab === 'interviews' && (
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+              <div>
+                <h2 className="text-2xl font-extrabold text-white">
+                  Scheduled Interviews (Google Meet)
+                </h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  Schedule live interviews — candidate gets instant app notification &amp; Laptop-only Google Meet link
+                </p>
+              </div>
+              <button
+                onClick={() => setShowInterviewForm((p) => !p)}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6B00] text-xs font-bold text-white"
+              >
+                <Plus size={15} /> {showInterviewForm ? 'Close Form' : 'Schedule Interview'}
+              </button>
+            </div>
+
+            {showInterviewForm && (
+              <form
+                onSubmit={handleScheduleInterview}
+                className="bg-[#0E1629] border border-[#1E293B] rounded-2xl p-5 mb-6 grid grid-cols-1 md:grid-cols-3 gap-4"
+              >
+                <input
+                  type="email"
+                  required
+                  placeholder="Candidate Registered Email *"
+                  value={interviewForm.candidate_email}
+                  onChange={(e) =>
+                    setInterviewForm({ ...interviewForm, candidate_email: e.target.value })
+                  }
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+                <input
+                  required
+                  placeholder="Company Name (e.g. Google / DiGrows) *"
+                  value={interviewForm.company_name}
+                  onChange={(e) =>
+                    setInterviewForm({ ...interviewForm, company_name: e.target.value })
+                  }
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+                <input
+                  required
+                  placeholder="Job Role (e.g. Backend Developer) *"
+                  value={interviewForm.role_title}
+                  onChange={(e) =>
+                    setInterviewForm({ ...interviewForm, role_title: e.target.value })
+                  }
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+                <input
+                  required
+                  placeholder="Location / Mode (e.g. Remote, Bengaluru, Hybrid) *"
+                  value={interviewForm.location}
+                  onChange={(e) =>
+                    setInterviewForm({ ...interviewForm, location: e.target.value })
+                  }
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+
+                <select
+                  value={interviewForm.round_type}
+                  onChange={(e) =>
+                    setInterviewForm({ ...interviewForm, round_type: e.target.value })
+                  }
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                >
+                  <option value="Technical">Technical Round</option>
+                  <option value="HR">HR Round</option>
+                  <option value="Managerial">Managerial Round</option>
+                  <option value="Screening">Screening Round</option>
+                </select>
+                <input
+                  required
+                  placeholder="Date (e.g. 20 May 2026) *"
+                  value={interviewForm.scheduled_date}
+                  onChange={(e) =>
+                    setInterviewForm({ ...interviewForm, scheduled_date: e.target.value })
+                  }
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+                <input
+                  required
+                  placeholder="Time (e.g. 11:00 AM IST) *"
+                  value={interviewForm.scheduled_time}
+                  onChange={(e) =>
+                    setInterviewForm({ ...interviewForm, scheduled_time: e.target.value })
+                  }
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+
+                <input
+                  required
+                  placeholder="Interviewer Name (e.g. Rohit Sharma) *"
+                  value={interviewForm.interviewer_name}
+                  onChange={(e) =>
+                    setInterviewForm({ ...interviewForm, interviewer_name: e.target.value })
+                  }
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+                <input
+                  placeholder="Interviewer Role (e.g. Senior Engineer)"
+                  value={interviewForm.interviewer_role}
+                  onChange={(e) =>
+                    setInterviewForm({ ...interviewForm, interviewer_role: e.target.value })
+                  }
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+                <input
+                  type="number"
+                  min={15}
+                  max={180}
+                  placeholder="Duration in mins (e.g. 45)"
+                  value={interviewForm.duration_mins}
+                  onChange={(e) =>
+                    setInterviewForm({ ...interviewForm, duration_mins: e.target.value })
+                  }
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+
+                <input
+                  required
+                  placeholder="Google Meet Link (https://meet.google.com/xxx-xxxx-xxx) *"
+                  value={interviewForm.meeting_url}
+                  onChange={(e) =>
+                    setInterviewForm({ ...interviewForm, meeting_url: e.target.value })
+                  }
+                  className="md:col-span-2 bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+                <select
+                  value={interviewForm.send_as_invite ? 'invite' : 'direct'}
+                  onChange={(e) =>
+                    setInterviewForm({
+                      ...interviewForm,
+                      send_as_invite: e.target.value === 'invite',
+                    })
+                  }
+                  className="bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                >
+                  <option value="invite">Send as Invite (Candidate Accepts)</option>
+                  <option value="direct">Direct Upcoming (Auto-Confirmed)</option>
+                </select>
+
+                <input
+                  placeholder="Instructions / Notes for Candidate"
+                  value={interviewForm.notes}
+                  onChange={(e) =>
+                    setInterviewForm({ ...interviewForm, notes: e.target.value })
+                  }
+                  className="md:col-span-3 bg-[#050B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                />
+
+                <button
+                  type="submit"
+                  className="md:col-span-3 bg-[#FF6B00] py-2.5 rounded-xl text-xs font-bold text-white"
+                >
+                  Schedule Interview &amp; Notify Candidate
+                </button>
+              </form>
+            )}
+
+            <div className="space-y-3">
+              {scheduledInterviews.length === 0 ? (
+                <div className="bg-[#0E1629] border border-[#1E293B] rounded-2xl p-6 text-xs text-slate-400">
+                  No interviews scheduled yet. Click &quot;Schedule Interview&quot; above to send a Google Meet invite to any candidate.
+                </div>
+              ) : (
+                scheduledInterviews.map((item) => (
+                  <div
+                    key={item.id}
+                    className="bg-[#0E1629] border border-[#1E293B] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-[#FF6B00]/15 text-[#FF6B00]">
+                          {item.round}
+                        </span>
+                        <span className="text-xs font-bold text-slate-300">
+                          {item.company} • {item.role} • {item.location}
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-bold text-white">
+                        {item.candidateName}{' '}
+                        <span className="text-xs font-normal text-slate-400">
+                          ({item.candidateEmail})
+                        </span>
+                      </h3>
+                      <p className="text-xs text-slate-400 flex items-center gap-2">
+                        <Calendar size={12} /> {item.date} at {item.time} ({item.duration}) • Panel: {item.interviewer}
+                      </p>
+                      <p className="text-xs text-sky-400 font-mono">{item.meetingUrl}</p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold uppercase px-2.5 py-1 rounded-lg bg-[#050B14] border border-[#1E293B] text-slate-200">
+                        {item.status}
+                      </span>
+
+                      <a
+                        href={item.meetingUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-sky-500/20 border border-sky-500/30 text-sky-300 text-xs font-bold flex items-center gap-1"
+                      >
+                        <Video size={13} /> Join Meet
+                      </a>
+
+                      {item.tab !== 'Completed' && item.tab !== 'Cancelled' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateInterviewStatus(item.id, 'Completed', 4.5)}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold flex items-center gap-1"
+                          >
+                            <CheckCircle2 size={13} /> Mark Completed
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateInterviewStatus(item.id, 'Cancelled')}
+                            className="px-3 py-1.5 rounded-lg bg-red-500/20 text-red-300 text-xs font-bold flex items-center gap-1"
+                          >
+                            <XCircle size={13} /> Cancel
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         )}

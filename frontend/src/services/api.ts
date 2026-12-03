@@ -1,7 +1,7 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const API_BASE_URL = 'http://40.40.5.241:8000';
+const API_BASE_URL = 'http://30.30.18.251:8000';
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -667,5 +667,40 @@ export const askAiCoach = async (
   history: CoachChatTurn[] = []
 ): Promise<{ reply: string }> => {
   const response = await api.post('/ai-coach/chat', { message, history });
+  return response.data;
+};
+
+export interface LiveScheduledInterview {
+  id: string;
+  tab: 'Upcoming' | 'Completed' | 'Invites' | 'Cancelled';
+  company: string;
+  role: string;
+  location: string;
+  logo: string;
+  status: string;
+  statusColor: string;
+  statusBg: string;
+  date: string;
+  time: string;
+  isCurrentMonth: boolean;
+  round: string;
+  duration: string;
+  interviewer: string;
+  interviewerRole: string;
+  interviewerPic: string;
+  meetingUrl?: string;
+  scoreOutOfFive?: number | null;
+  notes?: string;
+}
+
+export const getMyScheduledInterviews = async (): Promise<{ items: LiveScheduledInterview[] }> => {
+  const response = await api.get('/scheduled-interviews/my');
+  return response.data;
+};
+
+export const acceptScheduledInterviewInvite = async (
+  interviewId: string
+): Promise<{ item: LiveScheduledInterview }> => {
+  const response = await api.post(`/scheduled-interviews/${interviewId}/accept`);
   return response.data;
 };

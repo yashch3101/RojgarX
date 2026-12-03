@@ -7,10 +7,10 @@ import {
   TouchableOpacity,
   ScrollView,
   Modal,
-  Alert,
-  Linking,
   RefreshControl,
   ActivityIndicator,
+  Clipboard,
+  Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -23,173 +23,99 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   NotificationItem,
+  getMyScheduledInterviews,
+  acceptScheduledInterviewInvite,
+  LiveScheduledInterview,
 } from '../services/api';
 
 type TabKey = 'Upcoming' | 'Completed' | 'Invites' | 'Cancelled';
 
-interface ScheduledInterview {
-  id: string;
-  tab: TabKey;
-  company: string;
-  role: string;
-  location: string;
-  logo: string;
-  status: string;
-  statusColor: string;
-  statusBg: string;
-  date: string;
-  time: string;
-  isCurrentMonth: boolean;
-  round: string;
-  duration: string;
-  interviewer: string;
-  interviewerRole: string;
-  interviewerPic: string;
-  meetingUrl?: string;
-  scoreOutOfFive?: number;
-  notes?: string;
-}
-
-const INITIAL_INTERVIEWS: ScheduledInterview[] = [
-  {
-    id: '1',
-    tab: 'Upcoming',
-    company: 'Google',
-    role: 'Backend Developer',
-    location: 'Bengaluru, India',
-    logo: 'https://logo.clearbit.com/google.com',
-    status: 'Confirmed',
-    statusColor: '#10B981',
-    statusBg: 'rgba(16, 185, 129, 0.15)',
-    date: '20 May 2026',
-    time: '10:00 AM',
-    isCurrentMonth: true,
-    round: 'Technical',
-    duration: '45 mins',
-    interviewer: 'Rohit Sharma',
-    interviewerRole: 'Senior Staff Engineer',
-    interviewerPic: 'https://randomuser.me/api/portraits/men/45.jpg',
-    meetingUrl: 'https://meet.google.com/new',
-    notes: 'System design, APIs, databases, and backend architecture discussion with HR & tech panel.',
-  },
-  {
-    id: '2',
-    tab: 'Upcoming',
-    company: 'Microsoft',
-    role: 'Software Engineer',
-    location: 'Hyderabad, India',
-    logo: 'https://logo.clearbit.com/microsoft.com',
-    status: 'Scheduled',
-    statusColor: '#F59E0B',
-    statusBg: 'rgba(245, 158, 11, 0.15)',
-    date: '22 May 2026',
-    time: '02:30 PM',
-    isCurrentMonth: true,
-    round: 'HR',
-    duration: '30 mins',
-    interviewer: 'Neha Verma',
-    interviewerRole: 'Talent Acquisition Lead',
-    interviewerPic: 'https://randomuser.me/api/portraits/women/44.jpg',
-    meetingUrl: 'https://meet.google.com/new',
-    notes: 'Role alignment, compensation expectations, and team culture round.',
-  },
-  {
-    id: '3',
-    tab: 'Upcoming',
-    company: 'TCS',
-    role: 'Data Analyst',
-    location: 'Pune, India',
-    logo: 'https://logo.clearbit.com/tcs.com',
-    status: 'Pending',
-    statusColor: '#3B82F6',
-    statusBg: 'rgba(59, 130, 246, 0.15)',
-    date: '24 May 2026',
-    time: '11:00 AM',
-    isCurrentMonth: true,
-    round: 'Managerial',
-    duration: '40 mins',
-    interviewer: 'Amit Singh',
-    interviewerRole: 'Analytics Delivery Manager',
-    interviewerPic: 'https://randomuser.me/api/portraits/men/32.jpg',
-    notes: 'SQL case study, reporting workflows, and stakeholder communication.',
-  },
-  {
-    id: '4',
-    tab: 'Invites',
-    company: 'Razorpay',
-    role: 'Full Stack Engineer',
-    location: 'Bengaluru, India',
-    logo: 'https://logo.clearbit.com/razorpay.com',
-    status: 'Invite',
-    statusColor: '#A855F7',
-    statusBg: 'rgba(168, 85, 247, 0.15)',
-    date: '28 May 2026',
-    time: '04:00 PM',
-    isCurrentMonth: true,
-    round: 'Screening',
-    duration: '35 mins',
-    interviewer: 'Ananya Rao',
-    interviewerRole: 'Engineering Recruiter',
-    interviewerPic: 'https://randomuser.me/api/portraits/women/68.jpg',
-    meetingUrl: 'https://meet.google.com/new',
-    notes: 'HR sent a direct interview invite. Accept or join when ready.',
-  },
-  {
-    id: '5',
-    tab: 'Completed',
-    company: 'Flipkart',
-    role: 'SDE-1',
-    location: 'Bengaluru, India',
-    logo: 'https://logo.clearbit.com/flipkart.com',
-    status: 'Completed',
-    statusColor: '#10B981',
-    statusBg: 'rgba(16, 185, 129, 0.15)',
-    date: '10 May 2026',
-    time: '03:00 PM',
-    isCurrentMonth: true,
-    round: 'Technical',
-    duration: '45 mins',
-    interviewer: 'Vikram Nair',
-    interviewerRole: 'Principal Engineer',
-    interviewerPic: 'https://randomuser.me/api/portraits/men/52.jpg',
-    scoreOutOfFive: 4.2,
-    notes: 'Strong problem-solving and clean API design feedback from panel.',
-  },
-  {
-    id: '6',
-    tab: 'Cancelled',
-    company: 'Zomato',
-    role: 'Backend Engineer',
-    location: 'Gurugram, India',
-    logo: 'https://logo.clearbit.com/zomato.com',
-    status: 'Cancelled',
-    statusColor: '#EF4444',
-    statusBg: 'rgba(239, 68, 68, 0.15)',
-    date: '14 May 2026',
-    time: '01:00 PM',
-    isCurrentMonth: true,
-    round: 'HR',
-    duration: '30 mins',
-    interviewer: 'Pooja Mehta',
-    interviewerRole: 'HR Partner',
-    interviewerPic: 'https://randomuser.me/api/portraits/women/29.jpg',
-    notes: 'Rescheduled by hiring team.',
-  },
-];
+type ScheduledInterview = LiveScheduledInterview;
 
 const InterviewScreen = ({ navigation }: any) => {
   const insets = useSafeAreaInsets();
+
   const [activeTab, setActiveTab] = useState<TabKey>('Upcoming');
-  const [interviews, setInterviews] = useState<ScheduledInterview[]>(INITIAL_INTERVIEWS);
+  const [interviews, setInterviews] = useState<ScheduledInterview[]>([]);
+  const [loadingInterviews, setLoadingInterviews] = useState<boolean>(true);
   const [showAllInTab, setShowAllInTab] = useState<boolean>(false);
   const [selectedInterview, setSelectedInterview] = useState<ScheduledInterview | null>(null);
+  const [joinMeetModal, setJoinMeetModal] = useState<ScheduledInterview | null>(null);
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
+
+  const [statusPopup, setStatusPopup] = useState<{
+    visible: boolean;
+    type: 'success' | 'error';
+    title: string;
+    message: string;
+    buttonText?: string;
+  }>({
+    visible: false,
+    type: 'success',
+    title: '',
+    message: '',
+    buttonText: 'Got it',
+  });
+  const popupScale = useRef(new Animated.Value(0.8)).current;
+  const popupOpacity = useRef(new Animated.Value(0)).current;
+
+  const showAnimatedPopup = (
+    type: 'success' | 'error',
+    title: string,
+    message: string,
+    buttonText = 'Got it'
+  ) => {
+    setStatusPopup({ visible: true, type, title, message, buttonText });
+    popupScale.setValue(0.8);
+    popupOpacity.setValue(0);
+    Animated.parallel([
+      Animated.spring(popupScale, {
+        toValue: 1,
+        friction: 6,
+        tension: 95,
+        useNativeDriver: true,
+      }),
+      Animated.timing(popupOpacity, {
+        toValue: 1,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  const closeAnimatedPopup = () => {
+    Animated.timing(popupOpacity, {
+      toValue: 0,
+      duration: 140,
+      useNativeDriver: true,
+    }).start(() => {
+      setStatusPopup((prev) => ({ ...prev, visible: false }));
+    });
+  };
+
+  const loadInterviews = useCallback(async () => {
+    try {
+      setLoadingInterviews(true);
+      const res = await getMyScheduledInterviews();
+      setInterviews(Array.isArray(res?.items) ? res.items : []);
+    } catch (error) {
+      console.error('Failed to load scheduled interviews:', error);
+    } finally {
+      setLoadingInterviews(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadInterviews();
+  }, [loadInterviews]);
+
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-const [unreadCount, setUnreadCount] = useState<number>(0);
-const [notifModalVisible, setNotifModalVisible] = useState<boolean>(false);
-const [loadingNotifs, setLoadingNotifs] = useState<boolean>(false);
-const [refreshing, setRefreshing] = useState<boolean>(false);
-const [onlyInterviewNotifs, setOnlyInterviewNotifs] = useState<boolean>(true);
-const isFirstFocus = useRef<boolean>(true);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [notifModalVisible, setNotifModalVisible] = useState<boolean>(false);
+  const [loadingNotifs, setLoadingNotifs] = useState<boolean>(false);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [onlyInterviewNotifs, setOnlyInterviewNotifs] = useState<boolean>(true);
+  const isFirstFocus = useRef<boolean>(true);
 
 const isInterviewRelated = (item: NotificationItem): boolean => {
   const hay = `${item.title || ''} ${item.message || ''} ${(item as any).type || ''}`.toLowerCase();
@@ -233,12 +159,13 @@ useFocusEffect(
       return;
     }
     loadNotifications();
-  }, [loadNotifications])
+    loadInterviews();
+  }, [loadNotifications, loadInterviews])
 );
 
 const handleRefresh = async () => {
   setRefreshing(true);
-  await loadNotifications();
+  await Promise.all([loadNotifications(), loadInterviews()]);
   setRefreshing(false);
 };
 
@@ -329,43 +256,38 @@ const displayedNotifications = useMemo(() => {
 
   const handleJoinMeeting = async (item: ScheduledInterview) => {
     if (item.tab === 'Invites') {
-      setInterviews((prev) =>
-        prev.map((row) =>
-          row.id === item.id
-            ? {
-                ...row,
-                tab: 'Upcoming',
-                status: 'Confirmed',
-                statusColor: '#10B981',
-                statusBg: 'rgba(16, 185, 129, 0.15)',
-              }
-            : row
-        )
-      );
-      setActiveTab('Upcoming');
-      Alert.alert(
-        'Invite Accepted',
-        `${item.company} (${item.role}) interview has been moved to Upcoming.`
-      );
+      try {
+        const res = await acceptScheduledInterviewInvite(item.id);
+        setInterviews((prev) =>
+          prev.map((row) => (row.id === item.id ? res.item : row))
+        );
+        setActiveTab('Upcoming');
+        showAnimatedPopup(
+          'success',
+          'Invite Accepted!',
+          `${item.company} (${item.role}) interview is confirmed and moved to your Upcoming tab.`,
+          'Awesome'
+        );
+      } catch (err) {
+        showAnimatedPopup(
+          'error',
+          'Action Failed',
+          'Could not accept this interview invite right now. Please try again.',
+          'Close'
+        );
+      }
       return;
     }
 
-    if (item.meetingUrl) {
-      try {
-        const supported = await Linking.canOpenURL(item.meetingUrl);
-        if (supported) {
-          await Linking.openURL(item.meetingUrl);
-          return;
-        }
-      } catch (err) {
-        console.warn('Meeting link open failed:', err);
-      }
-    }
+    setCopiedLink(false);
+    setJoinMeetModal(item);
+  };
 
-    Alert.alert(
-      'HR Video Call',
-      `Joining ${item.company} (${item.round} round) with ${item.interviewer}.`
-    );
+  const handleCopyMeetLink = (url?: string) => {
+    if (!url) return;
+    Clipboard.setString(url);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2500);
   };
 
   return (
@@ -383,9 +305,16 @@ const displayedNotifications = useMemo(() => {
           paddingTop: 15,
         }}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor="#FF6B00"
+          />
+        }
       >
         {/* =====================================================
-1. GLOBAL HEADER
+          1. GLOBAL HEADER
         ===================================================== */}
 
         <View style={styles.header}>
@@ -493,14 +422,21 @@ const displayedNotifications = useMemo(() => {
             : `${activeTab} Interviews`}
         </Text>
 
-        {visibleInterviews.length === 0 ? (
+        {loadingInterviews && interviews.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <ActivityIndicator size="small" color="#FF6B00" />
+            <Text style={[styles.emptyCardText, { marginTop: 8 }]}>
+              Loading your scheduled interviews...
+            </Text>
+          </View>
+        ) : visibleInterviews.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyCardText}>
               No {activeTab.toLowerCase()} interviews right now.
             </Text>
           </View>
         ) : (
-          visibleInterviews.map((item) => {
+          visibleInterviews.map((item, idx) => {
             const canJoin = item.tab === 'Upcoming' || item.tab === 'Invites';
             const btnText =
               item.tab === 'Invites'
@@ -508,10 +444,10 @@ const displayedNotifications = useMemo(() => {
                 : item.tab === 'Upcoming'
                 ? 'Join'
                 : 'Details';
-            const btnType = item.id === '1' || item.tab === 'Invites' ? 'primary' : 'secondary';
+            const btnType = idx === 0 || item.tab === 'Invites' ? 'primary' : 'secondary';
             const btnIcon =
               item.tab === 'Upcoming'
-                ? item.id === '1'
+                ? idx === 0
                   ? 'videocam'
                   : 'videocam-outline'
                 : null;
@@ -821,6 +757,136 @@ const displayedNotifications = useMemo(() => {
               </View>
             )}
           </View>
+        </View>
+      </Modal>
+
+      {/* GOOGLE MEET & LAPTOP JOIN MODAL */}
+      <Modal
+        visible={Boolean(joinMeetModal)}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setJoinMeetModal(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <Text style={styles.modalTitle}>Google Meet Session</Text>
+                <Text style={styles.modalSub}>
+                  {joinMeetModal?.company} • {joinMeetModal?.role}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setJoinMeetModal(null)}>
+                <Ionicons name="close" size={22} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
+
+            {joinMeetModal && (
+              <View style={{ gap: 12 }}>
+                <View style={styles.laptopNoticeBox}>
+                  <Ionicons name="laptop-outline" size={22} color="#F59E0B" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.laptopNoticeTitle}>
+                      Laptop / Desktop Required to Join
+                    </Text>
+                    <Text style={styles.laptopNoticeDesc}>
+                      Mobile browser joining is restricted for live coding &amp; screen sharing. Copy the Google Meet link below and open it on your laptop.
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.meetScheduleBox}>
+                  <Text style={styles.modalMeta}>
+                    <Text style={{ color: '#94A3B8' }}>Scheduled Date: </Text>
+                    {joinMeetModal.date}
+                  </Text>
+                  <Text style={styles.modalMeta}>
+                    <Text style={{ color: '#94A3B8' }}>Scheduled Time: </Text>
+                    {joinMeetModal.time} ({joinMeetModal.duration})
+                  </Text>
+                  <Text style={styles.modalMeta}>
+                    <Text style={{ color: '#94A3B8' }}>Round &amp; Panel: </Text>
+                    {joinMeetModal.round} • {joinMeetModal.interviewer}
+                  </Text>
+                  {joinMeetModal.notes ? (
+                    <Text style={styles.modalNotes}>{joinMeetModal.notes}</Text>
+                  ) : null}
+                </View>
+
+                <View style={styles.meetLinkBox}>
+                  <Text style={styles.meetLinkLabel}>HR Google Meet Link</Text>
+                  <Text style={styles.meetLinkValue} selectable>
+                    {joinMeetModal.meetingUrl || 'Link will be shared shortly'}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.modalJoinBtn}
+                  onPress={() => handleCopyMeetLink(joinMeetModal.meetingUrl)}
+                >
+                  <Ionicons
+                    name={copiedLink ? 'checkmark-circle' : 'copy-outline'}
+                    size={17}
+                    color="#FFFFFF"
+                  />
+                  <Text style={styles.modalJoinText}>
+                    {copiedLink ? 'Link Copied! Open on Laptop' : 'Copy Google Meet Link for Laptop'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* ANIMATED STATUS POPUP MODAL */}
+      <Modal
+        visible={statusPopup.visible}
+        transparent
+        animationType="none"
+        onRequestClose={closeAnimatedPopup}
+      >
+        <View style={styles.centerPopupBackdrop}>
+          <Animated.View
+            style={[
+              styles.centerPopupCard,
+              {
+                opacity: popupOpacity,
+                transform: [{ scale: popupScale }],
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.popupIconRing,
+                statusPopup.type === 'error'
+                  ? styles.popupIconRingError
+                  : styles.popupIconRingSuccess,
+              ]}
+            >
+              <Ionicons
+                name={statusPopup.type === 'error' ? 'alert-circle' : 'checkmark-circle'}
+                size={40}
+                color={statusPopup.type === 'error' ? '#EF4444' : '#10B981'}
+              />
+            </View>
+
+            <Text style={styles.popupTitle}>{statusPopup.title}</Text>
+            <Text style={styles.popupMessage}>{statusPopup.message}</Text>
+
+            <TouchableOpacity
+              style={[
+                styles.popupPrimaryBtn,
+                statusPopup.type === 'error' && { backgroundColor: '#EF4444' },
+              ]}
+              activeOpacity={0.85}
+              onPress={closeAnimatedPopup}
+            >
+              <Text style={styles.popupPrimaryBtnText}>
+                {statusPopup.buttonText || 'Got it'}
+              </Text>
+            </TouchableOpacity>
+          </Animated.View>
         </View>
       </Modal>
 
@@ -1193,4 +1259,113 @@ notifItemTop: { flexDirection: 'row', justifyContent: 'space-between', alignItem
 notifItemTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '700', flex: 1 },
 unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF6B00' },
 notifItemMsg: { color: '#94A3B8', fontSize: 12, marginTop: 4, lineHeight: 17 },
+  laptopNoticeBox: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 10,
+      backgroundColor: 'rgba(245, 158, 11, 0.12)',
+      borderWidth: 1,
+      borderColor: 'rgba(245, 158, 11, 0.35)',
+      borderRadius: 12,
+      padding: 12,
+    },
+  laptopNoticeTitle: {
+      color: '#FBBF24',
+      fontSize: 13,
+      fontWeight: '800',
+      marginBottom: 2,
+  },
+  laptopNoticeDesc: {
+      color: '#E2E8F0',
+      fontSize: 11.5,
+      lineHeight: 16,
+  },
+    meetScheduleBox: {
+      backgroundColor: '#050B14',
+      borderWidth: 1,
+      borderColor: '#1E293B',
+      borderRadius: 12,
+      padding: 12,
+      gap: 6,
+  },
+    meetLinkBox: {
+      backgroundColor: '#050B14',
+      borderWidth: 1,
+      borderColor: '#334155',
+      borderRadius: 12,
+      padding: 12,
+  },
+    meetLinkLabel: {
+      color: '#38BDF8',
+      fontSize: 10,
+      fontWeight: '800',
+      textTransform: 'uppercase',
+      marginBottom: 4,
+  },
+    meetLinkValue: {
+      color: '#FFFFFF',
+      fontSize: 13,
+      fontWeight: '600',
+  },
+    centerPopupBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(5, 11, 20, 0.78)',
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: 26,
+  },
+    centerPopupCard: {
+      width: '100%',
+      maxWidth: 340,
+      backgroundColor: '#0E1629',
+      borderRadius: 24,
+      paddingVertical: 24,
+      paddingHorizontal: 20,
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: '#1E293B',
+  },
+    popupIconRing: {
+      width: 68,
+      height: 68,
+      borderRadius: 34,
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginBottom: 14,
+      borderWidth: 1.5,
+  },
+    popupIconRingSuccess: {
+      backgroundColor: 'rgba(16, 185, 129, 0.14)',
+      borderColor: 'rgba(16, 185, 129, 0.4)',
+  },
+    popupIconRingError: {
+      backgroundColor: 'rgba(239, 68, 68, 0.14)',
+      borderColor: 'rgba(239, 68, 68, 0.4)',
+  },
+    popupTitle: {
+      color: '#FFFFFF',
+      fontSize: 19,
+      fontWeight: '800',
+      textAlign: 'center',
+      marginBottom: 8,
+  },
+    popupMessage: {
+      color: '#94A3B8',
+      fontSize: 13,
+      lineHeight: 19,
+      textAlign: 'center',
+      marginBottom: 20,
+  },
+    popupPrimaryBtn: {
+      width: '100%',
+      backgroundColor: '#FF6B00',
+      paddingVertical: 12,
+      borderRadius: 12,
+      alignItems: 'center',
+  },
+    popupPrimaryBtnText: {
+      color: '#FFFFFF',
+      fontSize: 14,
+      fontWeight: '700',
+  },
 });

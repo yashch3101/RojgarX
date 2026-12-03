@@ -65,3 +65,13 @@ export const completeProposalPayout = (proposalId: string, payout_utr?: string) 
   api.post(`/hr/freelance-proposals/${proposalId}/complete-payout`, {
     payout_utr: payout_utr || null,
   });
+
+// HR Scheduled Interviews (Google Meet)
+export const getHrScheduledInterviews = () =>
+  api.get('/scheduled-interviews/hr/list');
+
+export const scheduleHrInterview = (payload: any) =>
+  api.post('/scheduled-interviews/hr/schedule', payload);
+
+export const updateHrScheduledInterview = (interviewId: string, payload: any) =>
+  api.patch(`/scheduled-interviews/hr/${interviewId}`, payload);

@@ -6,6 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.db.database import Base, engine
 
+from app.models.scheduled_interview import ScheduledInterview
+
 from app.models import (
     User, 
     OTPVerification,
@@ -51,6 +53,7 @@ from app.api.routes.notifications import router as notifications_router
 from app.api.routes.freelance import router as freelance_router
 from app.api.routes import degree, hr
 from app.api.routes.ai_coach import router as ai_coach_router
+from app.api.routes.scheduled_interviews import router as scheduled_interviews_router
 
 
 app = FastAPI(
@@ -94,6 +97,7 @@ app.include_router(freelance_router)
 app.include_router(degree.router)
 app.include_router(hr.router)
 app.include_router(ai_coach_router)
+app.include_router(scheduled_interviews_router)
 
 
 @app.get("/")
