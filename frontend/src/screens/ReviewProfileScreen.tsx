@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Animated,
   ActivityIndicator,
+  ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -222,7 +223,11 @@ const ReviewProfileScreen = ({ navigation }: any) => {
           },
         ]}
       >
-        <View style={styles.topSection}>
+        <ScrollView
+          style={styles.topSection}
+          contentContainerStyle={{ paddingBottom: 20 }}
+          showsVerticalScrollIndicator={false}
+        >
           {/* Header */}
           <View style={styles.header}>
             <Text style={styles.mainTitle}>
@@ -367,7 +372,7 @@ const ReviewProfileScreen = ({ navigation }: any) => {
               </View>
             </View>
           </View>
-        </View>
+        </ScrollView>
 
         {/* Continue Button */}
         <TouchableOpacity
