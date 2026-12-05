@@ -8,6 +8,8 @@ export const api = axios.create({
   timeout: 30000,
   headers: {
     Accept: 'application/json',
+    'User-Agent':
+      'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
   },
 });
 
