@@ -15,6 +15,7 @@ import {
   Modal,
   AppState,
   AppStateStatus,
+  BackHandler,
 } from 'react-native';
 
 import {
@@ -27,12 +28,14 @@ import {
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { Ionicons, Feather } from '@expo/vector-icons';
 
 import FaceIntegrityMonitor from "../components/FaceIntegrityMonitor";
 
 import {
+  api,
   submitInterviewAnswer,
   transcribeInterviewAudio,
   recordIntegrityEvent,
@@ -46,7 +49,11 @@ import * as ScreenCapture from 'expo-screen-capture';
 const InterviewSessionScreen = ({ navigation, route }: any) => {
 
   const insets = useSafeAreaInsets();
+  const isScreenFocused = useIsFocused();
 
+  /* =====================================================
+     CUSTOM ANIMATED POPUP STATE
+  ===================================================== */
 
   const [popup, setPopup] = useState<{
     visible: boolean;
@@ -91,8 +98,6 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
   };
 
 
-  const isScreenFocused = useIsFocused();
-
   /* =====================================================
      ROUTE DATA
   ===================================================== */
@@ -130,7 +135,7 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
 
     }
 
-  }, [sessionId, initialQuestion]);
+  }, [sessionId, initialQuestion, showPopup, navigation]);
 
 
   /* =====================================================
@@ -212,8 +217,6 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
     isMeteringEnabled: true,
   });
 
-  // Expo SDK 57 exposes `metering` through RecorderState, not RecordingStatus.
-  // Poll it while recording so the waveform reacts to the user's voice.
   const recorderState = useAudioRecorderState(audioRecorder, 250);
 
   useEffect(() => {
@@ -225,10 +228,6 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
       return;
     }
 
-    // expo-audio metering is reported in dBFS (normally around -160 .. 0).
-    // A fixed low threshold makes normal phone-mic background noise look like
-    // speech, so we first learn the local noise floor and then require a clear
-    // voice-level jump above it.
     const samples = meteringSamplesRef.current;
 
     if (samples.length < 8) {
@@ -244,23 +243,16 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
       return;
     }
 
-    // Slowly adapt the noise floor only when the user is NOT speaking.
-    // This prevents the waveform from getting stuck on because of a noisy room.
     if (!speechActiveRef.current && metering < noiseFloorRef.current + 4) {
       noiseFloorRef.current =
         noiseFloorRef.current * 0.92 + metering * 0.08;
     }
 
-    // Speech must be clearly above both the learned room noise and a sensible
-    // absolute floor. This is intentionally much higher than the old -54 dBFS
-    // threshold that was triggering on background noise.
     const startThreshold = Math.max(
       -38,
       noiseFloorRef.current + 9
     );
 
-    // Slight hysteresis stops the waveform from rapidly flickering at the
-    // boundary between speech and silence.
     const stopThreshold = startThreshold - 3;
 
     if (!speechActiveRef.current && metering >= startThreshold) {
@@ -274,7 +266,6 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
       return;
     }
 
-    // Convert the detected speech level to 0..1 for the visualizer.
     const normalized = Math.max(
       0,
       Math.min(1, (metering + 45) / 45)
@@ -298,7 +289,7 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
     );
 
   const [totalQuestions, setTotalQuestions] =
-    useState(1);
+    useState(initialQuestion?.total_questions || 6);
 
 
   /* =====================================================
@@ -365,15 +356,6 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
     const phase =
       metadata?.phase || 'default';
 
-    /*
-     * Cooldown is keyed by event + phase.
-     *
-     * This is important for APP_BACKGROUND because:
-     * background_started
-     * and
-     * background_completed
-     * are two different observations.
-     */
     const cooldownKey =
       `${eventType}:${phase}`;
 
@@ -381,10 +363,6 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
     const lastSent =
       integrityCooldownRef.current[cooldownKey] || 0;
 
-    /*
-     * Keep the normal 10-second client cooldown,
-     * but do not let it collapse different APP_BACKGROUND phases.
-     */
     if (
       now - lastSent < 10000 &&
       !(
@@ -401,9 +379,6 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
       return;
     }
 
-    /*
-     * Avoid stacking the exact same event/phase repeatedly.
-     */
     const alreadyQueued =
       integrityQueueRef.current.some(
         (item) =>
@@ -428,10 +403,6 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
       metadata,
     });
 
-    /*
-     * Another request is already processing the queue.
-     * It will pick this event up.
-     */
     if (integrityProcessingRef.current) {
       return;
     }
@@ -498,10 +469,6 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
           )
         );
 
-        /*
-         * Backend decides:
-         * continue / warning / terminate.
-         */
         if (result?.action === 'warning' && mountedRef.current && interviewActiveRef.current) {
           showPopup(
             'warning',
@@ -527,10 +494,6 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
         }
       }
     } catch (error: any) {
-      /*
-       * Integrity monitoring must NEVER crash
-       * or block the interview.
-       */
       console.error(
         '❌ INTEGRITY EVENT ERROR:',
         error?.response?.data ||
@@ -541,7 +504,7 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
       integrityProcessingRef.current =
         false;
     }
-  }, [navigation, sessionId]);
+  }, [navigation, sessionId, showPopup]);
 
 
   /* =====================================================
@@ -583,8 +546,6 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
 
   /* =====================================================
      NATIVE RESOURCE LIFECYCLE
-     Release microphone resources whenever this screen loses focus.
-     The camera itself is unmounted while unfocused in the JSX below.
   ===================================================== */
 
   useEffect(() => {
@@ -632,7 +593,7 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
 
   /* =====================================================
    PRODUCTION APP SWITCH / FOCUS MONITOR
-===================================================== */
+  ===================================================== */
 
 useEffect(() => {
   const handleAppStateChange = (
@@ -653,9 +614,6 @@ useEffect(() => {
       nextAppState
     );
 
-    /*
-     * USER LEFT INTERVIEW
-     */
     if (
       previousState === 'active' &&
       nextAppState !== 'active' &&
@@ -675,13 +633,6 @@ useEffect(() => {
         }
       );
 
-      /*
-       * Immediately record that the app was
-       * backgrounded.
-       *
-       * Duration will be calculated when the
-       * candidate returns.
-       */
       sendIntegrityEvent(
         'APP_BACKGROUND',
         'Interview application moved to background.',
@@ -697,9 +648,6 @@ useEffect(() => {
       );
     }
 
-    /*
-     * USER RETURNED
-     */
     if (
       previousState !== 'active' &&
       nextAppState === 'active' &&
@@ -731,10 +679,6 @@ useEffect(() => {
         }
       );
 
-      /*
-       * Record the actual time spent outside
-       * the interview.
-       */
       sendIntegrityEvent(
         'APP_BACKGROUND',
         'Candidate returned after leaving the interview.',
@@ -766,7 +710,7 @@ useEffect(() => {
   return () => {
     subscription.remove();
   };
-}, [sessionId]);
+}, [sessionId, isScreenFocused, sendIntegrityEvent]);
 
 
   /* =====================================================
@@ -788,7 +732,7 @@ useEffect(() => {
         useNativeDriver: true,
       }),
     ]).start();
-  }, []);
+  }, [fadeAnim, slideAnim]);
 
 
   /* =====================================================
@@ -828,7 +772,7 @@ useEffect(() => {
     });
 
     return () => animations.forEach((animation) => animation.stop());
-  }, [isVoiceDetected]);
+  }, [isVoiceDetected, waveAnims]);
 
   /* =====================================================
      REAL INTERVIEW TIMER
@@ -910,13 +854,6 @@ useEffect(() => {
 
   /* =====================================================
      QUESTION CONTEXT
-     
-     This uses the metadata already attached to the
-     current interview question.
-
-     project = resume/project context
-     skill   = skill/context being evaluated
-     difficulty = question difficulty
   ===================================================== */
 
   const hasProjectContext =
@@ -1116,13 +1053,6 @@ useEffect(() => {
   };
 
 
-  /*
-  * Production-safe transcription retry.
-  *
-  * Android sometimes needs a short amount of time
-  * after audioRecorder.stop() to completely flush
-  * the M4A file.
-  */
   const transcribeWithRetry = async (
     uri: string
   ) => {
@@ -1145,12 +1075,6 @@ useEffect(() => {
 
         const result =
           await transcribeInterviewAudio(uri);
-
-        /*
-        * Important:
-        * If transcription succeeded, immediately
-        * return. No retry / error handling after this.
-        */
 
         console.log(
           '✅ TRANSCRIPTION SUCCESS'
@@ -1176,14 +1100,6 @@ useEffect(() => {
           message === 'Network Error' ||
           !error?.response;
 
-        /*
-        * 4xx validation errors should NOT be retried.
-        *
-        * Example:
-        * 422 Field required
-        *
-        * That means the request itself is invalid.
-        */
         const isClientValidationError =
           status >= 400 &&
           status < 500 &&
@@ -1195,11 +1111,6 @@ useEffect(() => {
           status === 408 ||
           status === 429 ||
           status >= 500;
-
-        /*
-        * If this is the final attempt OR the error
-        * is definitely not retryable, stop here.
-        */
 
         if (
           attempt === MAX_ATTEMPTS ||
@@ -1220,28 +1131,10 @@ useEffect(() => {
           throw error;
         }
 
-        /*
-        * Temporary failure.
-        *
-        * Do NOT show an Alert.
-        * Do NOT mark transcription as failed yet.
-        */
-
         console.warn(
           `⚠️ Temporary transcription failure. Retrying...`
         );
 
-        console.warn({
-          attempt,
-          code,
-          message,
-          status,
-        });
-
-        /*
-        * Give Android/network time to settle
-        * before retrying the upload.
-        */
         await wait(1500);
       }
     }
@@ -1286,35 +1179,17 @@ useEffect(() => {
         '🛑 Stopping recording...'
       );
 
-      /*
-      * --------------------------------------------------
-      * STEP 1
-      * Stop recorder
-      * --------------------------------------------------
-      */
-
       if (audioRecorder.isRecording) {
-
         await audioRecorder.stop();
-
       }
-
-      /*
-      * --------------------------------------------------
-      * STEP 2
-      * Get generated audio URI
-      * --------------------------------------------------
-      */
 
       audioUri =
         audioRecorder.uri ?? null;
 
       if (!audioUri) {
-
         throw new Error(
           'Recorded audio URI is missing.'
         );
-
       }
 
       console.log(
@@ -1322,135 +1197,53 @@ useEffect(() => {
         audioUri
       );
 
-      /*
-      * --------------------------------------------------
-      * STEP 3
-      * IMPORTANT ANDROID FIX
-      *
-      * Android can return the URI slightly before
-      * the M4A file has completely finished flushing.
-      *
-      * Waiting here prevents the first multipart
-      * upload from randomly producing ERR_NETWORK.
-      * --------------------------------------------------
-      */
-
-      console.log(
-        '⏳ Finalizing audio file...'
-      );
-
       await wait(1000);
 
-      console.log(
-        '✅ Audio file finalized'
-      );
-
-      /*
-      * --------------------------------------------------
-      * STEP 4
-      * Release microphone mode BEFORE network request.
-      *
-      * Camera remains untouched.
-      * --------------------------------------------------
-      */
-
       try {
-
         await setAudioModeAsync({
           allowsRecording: false,
           playsInSilentMode: true,
         });
-
       } catch (audioModeError) {
-
         console.warn(
           '⚠️ Audio mode restore warning:',
           audioModeError
         );
-
       }
-
-      /*
-      * --------------------------------------------------
-      * STEP 5
-      * Transcription
-      * --------------------------------------------------
-      */
-
-      console.log(
-        '🔄 Starting transcription...'
-      );
 
       const result =
         await transcribeWithRetry(
           audioUri
         );
 
-      /*
-      * --------------------------------------------------
-      * STEP 6
-      * Validate response
-      * --------------------------------------------------
-      */
-
-      console.log(
-        '📝 TRANSCRIPTION RESULT:',
-        JSON.stringify(
-          result,
-          null,
-          2
-        )
-      );
-
       const transcript =
         result?.transcript?.trim();
 
       if (!transcript) {
-
         if (
           mountedRef.current &&
           isScreenFocused
         ) {
-
           showPopup(
             'warning',
             'No Speech Detected',
             'We could not detect speech in that recording. Please try again or type your answer manually.'
           );
-
         }
 
         return;
       }
 
-      /*
-      * --------------------------------------------------
-      * STEP 7
-      * Put transcript into answer box
-      * --------------------------------------------------
-      */
-
       if (
         mountedRef.current &&
         isScreenFocused
       ) {
-
         setAnswer(
           transcript
         );
-
-        console.log(
-          '✅ Transcript inserted into answer box'
-        );
-
       }
 
     } catch (error: any) {
-
-      /*
-      * At this point BOTH attempts failed,
-      * so this is a real transcription failure.
-      */
 
       console.error(
         '❌ TRANSCRIPTION FAILED AFTER RETRIES:',
@@ -1470,47 +1263,31 @@ useEffect(() => {
         mountedRef.current &&
         isScreenFocused
       ) {
-
         showPopup(
           'error',
           'Transcription Failed',
           getTranscriptionErrorMessage(error)
         );
-
       }
 
     } finally {
 
-      /*
-      * --------------------------------------------------
-      * ALWAYS RESTORE AUDIO STATE
-      * --------------------------------------------------
-      */
-
       try {
-
         await setAudioModeAsync({
           allowsRecording: false,
           playsInSilentMode: true,
         });
-
       } catch (error) {
-
         console.warn(
           '⚠️ Final audio mode cleanup failed:',
           error
         );
-
       }
 
       if (mountedRef.current) {
-
         setIsRecording(false);
-
         setIsTranscribing(false);
-
         setAudioLevel(0);
-
       }
 
       recordingActionRef.current = false;
@@ -1536,32 +1313,32 @@ useEffect(() => {
   ===================================================== */
 
   const handleCameraPress = () => {
-  const nextState = !isCameraEnabled;
+    const nextState = !isCameraEnabled;
 
-  setIsCameraEnabled(nextState);
+    setIsCameraEnabled(nextState);
 
-  if (!nextState) {
-    sendIntegrityEvent(
-      'CAMERA_DISABLED',
-      'Candidate manually disabled the camera.',
-      undefined,
-      {
-        source: 'camera_button',
-        camera_facing: cameraFacing,
-      }
-    );
-  } else {
-    sendIntegrityEvent(
-      'CAMERA_RESTORED',
-      'Candidate restored the camera.',
-      undefined,
-      {
-        source: 'camera_button',
-        camera_facing: cameraFacing,
-      }
-    );
-  }
-};
+    if (!nextState) {
+      sendIntegrityEvent(
+        'CAMERA_DISABLED',
+        'Candidate manually disabled the camera.',
+        undefined,
+        {
+          source: 'camera_button',
+          camera_facing: cameraFacing,
+        }
+      );
+    } else {
+      sendIntegrityEvent(
+        'CAMERA_RESTORED',
+        'Candidate restored the camera.',
+        undefined,
+        {
+          source: 'camera_button',
+          camera_facing: cameraFacing,
+        }
+      );
+    }
+  };
 
   const handleCameraFlip = () => {
     if (
@@ -1580,281 +1357,244 @@ useEffect(() => {
   };
 
   /* =====================================================
+     RECOVER / GENERATE NEXT QUESTION
+  ===================================================== */
+
+  const fetchOrGenerateNextQuestion = useCallback(async (): Promise<boolean> => {
+    if (!sessionId) return false;
+
+    const prefixes = ['/interview', '/interviews'];
+
+    for (const prefix of prefixes) {
+      try {
+        const currentRes = await api.get(`${prefix}/${sessionId}/current-question`);
+        const currentData = currentRes.data;
+
+        if (
+          currentData?.interview_completed === true ||
+          currentData?.status === 'completed'
+        ) {
+          interviewActiveRef.current = false;
+          navigation.replace('InterviewCompleted', { sessionId });
+          return true;
+        }
+
+        const currentQ = currentData?.question || currentData?.current_question;
+        if (currentQ?.id && currentQ.id !== question?.id) {
+          setQuestion(currentQ);
+          setQuestionNumber((prev: number) => currentQ.question_number || prev + 1);
+          setTotalQuestions((prev: number) =>
+            currentData?.session?.total_questions ||
+            currentData?.total_questions ||
+            prev
+          );
+          setAnswer('');
+          setQuestionStartTime(Date.now());
+          return true;
+        }
+      } catch {}
+    }
+
+    for (const prefix of prefixes) {
+      try {
+        const nextRes = await api.post(`${prefix}/${sessionId}/next-question`);
+        const nextData = nextRes.data;
+
+        if (
+          nextData?.interview_completed === true ||
+          nextData?.status === 'completed'
+        ) {
+          interviewActiveRef.current = false;
+          navigation.replace('InterviewCompleted', { sessionId });
+          return true;
+        }
+
+        const nextQ = nextData?.question || nextData?.next_question;
+        if (nextQ?.id) {
+          setQuestion(nextQ);
+          setQuestionNumber((prev: number) => nextQ.question_number || prev + 1);
+          setTotalQuestions((prev: number) =>
+            nextData?.session?.total_questions ||
+            nextData?.total_questions ||
+            prev
+          );
+          setAnswer('');
+          setQuestionStartTime(Date.now());
+          return true;
+        }
+      } catch (err: any) {
+        console.log('Next question retry failed on', prefix, err?.response?.status);
+      }
+    }
+
+    return false;
+  }, [sessionId, navigation, question?.id]);
+  
+
+  /* =====================================================
      SUBMIT ANSWER
   ===================================================== */
 
   const handleSubmitAnswer = async () => {
+    if (submitActionRef.current || isSubmitting || isRecording || isTranscribing) {
+      return;
+    }
 
     if (!sessionId) {
       showPopup('error', 'Interview Error', 'Session ID is missing. Please restart the interview.');
       return;
     }
 
-
     if (!question?.id) {
       showPopup('error', 'Interview Error', 'Question ID is missing. Please restart the interview.');
       return;
     }
 
-
-    if (!answer.trim()) {
+    const trimmedAnswer = answer.trim();
+    if (!trimmedAnswer) {
       showPopup('warning', 'Answer Required', 'Please provide an answer before continuing.');
       return;
     }
 
-
-    if (isSubmitting) {
-      return;
-    }
-
+    submitActionRef.current = true;
+    setIsSubmitting(true);
 
     try {
-
-      setIsSubmitting(true);
-
-
-      /* =================================================
-         CALCULATE RESPONSE DURATION
-      ================================================= */
-
-      const responseDurationSeconds =
-        Math.max(
-          0,
-          Math.floor(
-            (Date.now() - questionStartTime) /
-              1000
-          )
-        );
-
-
-      console.log(
-        '================================'
+      const responseDurationSeconds = Math.max(
+        1,
+        Math.floor((Date.now() - questionStartTime) / 1000)
       );
 
-      console.log(
-        'SUBMITTING INTERVIEW ANSWER'
-      );
-
-      console.log({
+      const response = await submitInterviewAnswer(
         sessionId,
-        questionId: question.id,
-        transcript: answer.trim(),
-        responseDurationSeconds,
-
-        // Question context
-        category: question.category,
-        difficulty: question.difficulty,
-        skill: question.skill,
-        project: question.project,
-        questionSource,
-      });
-
-      console.log(
-        '================================'
+        question.id,
+        trimmedAnswer,
+        responseDurationSeconds
       );
 
-
-      /* =================================================
-         API CALL
-      ================================================= */
-
-      const response =
-        await submitInterviewAnswer(
-          sessionId,
-          question.id,
-          answer.trim(),
-          responseDurationSeconds
-        );
-
-
-      console.log(
-        '================================'
-      );
-
-      console.log(
-        'ANSWER RESPONSE:'
-      );
-
-      console.log(
-        JSON.stringify(
-          response,
-          null,
-          2
-        )
-      );
-
-      console.log(
-        '================================'
-      );
-
+      if (!mountedRef.current) return;
 
       /* =================================================
          INTERVIEW COMPLETED
       ================================================= */
-
-      if (
-        response?.interview_completed ===
-        true
-      ) {
-
+      if (response?.interview_completed === true) {
         interviewActiveRef.current = false;
-
-        const finalSessionId =
-          response?.session?.id ||
-          sessionId;
-
-
-        console.log(
-          '================================'
-        );
-
-        console.log(
-          'INTERVIEW COMPLETED'
-        );
-
-        console.log(
-          'FINAL SESSION ID:',
-          finalSessionId
-        );
-
-        console.log(
-          '================================'
-        );
-
+        const finalSessionId = response?.session?.id || sessionId;
 
         if (!finalSessionId) {
-          showPopup('error', 'Interview Error', 'Interview completed, but session ID could not be found.');
+          showPopup(
+            'error',
+            'Interview Error',
+            'Interview completed, but session ID could not be found.'
+          );
           return;
         }
 
-
-        navigation.replace(
-          'InterviewCompleted',
-          {
-            sessionId:
-              finalSessionId,
-          }
-        );
-
-
+        navigation.replace('InterviewCompleted', {
+          sessionId: finalSessionId,
+        });
         return;
       }
-
 
       /* =================================================
          NEXT QUESTION
       ================================================= */
-
-      if (response?.next_question) {
-
-        const nextQuestion =
-          response.next_question;
-
-
-        console.log(
-          'NEXT QUESTION:',
-          JSON.stringify(
-            nextQuestion,
-            null,
-            2
-          )
-        );
-
-
-        console.log(
-          'NEXT QUESTION CONTEXT:',
-          {
-            category:
-              nextQuestion.category,
-
-            difficulty:
-              nextQuestion.difficulty,
-
-            skill:
-              nextQuestion.skill,
-
-            project:
-              nextQuestion.project,
-
-            source:
-              nextQuestion.project
-                ? 'PROJECT-BASED'
-                : nextQuestion.skill
-                ? 'SKILL-BASED'
-                : 'GENERAL',
-          }
-        );
-
-
-        setQuestion(
-          nextQuestion
-        );
-
-
-        setQuestionNumber(
-          nextQuestion.question_number
-        );
-
-
+      if (response?.next_question?.id) {
+        const nextQuestion = response.next_question;
+        setQuestion(nextQuestion);
+        setQuestionNumber(nextQuestion.question_number || questionNumber + 1);
         setTotalQuestions(
-          response?.session?.total_questions ||
-          totalQuestions
+          response?.session?.total_questions || totalQuestions
         );
-
-
         setAnswer('');
-
-
-        setQuestionStartTime(
-          Date.now()
-        );
-
-
+        setQuestionStartTime(Date.now());
         return;
       }
 
-
-      /* =================================================
-         NO NEXT QUESTION
-      ================================================= */
-
-      showPopup('error', 'Interview Error', 'No next question was returned by the server.');
-
-
+      const recovered = await fetchOrGenerateNextQuestion();
+      if (!recovered && mountedRef.current) {
+        showPopup(
+          'error',
+          'Interview Error',
+          'No next question was returned by the server.'
+        );
+      }
     } catch (error: any) {
-
       console.log(
-        '================================'
+        'SUBMIT ANSWER ERROR:',
+        error?.response?.status,
+        error?.response?.data || error?.message || error
       );
 
-      console.log(
-        'SUBMIT ANSWER ERROR:'
-      );
+      const rawDetail = error?.response?.data?.detail;
+      const detail =
+        typeof rawDetail === 'string'
+          ? rawDetail
+          : JSON.stringify(rawDetail || error?.response?.data?.message || '');
+      const lowerDetail = detail.toLowerCase();
 
-      console.log(
-        error?.response?.data ||
-        error?.message ||
-        error
-      );
+      const isNetworkOrTimeoutError =
+        !error?.response ||
+        error?.code === 'ERR_NETWORK' ||
+        error?.code === 'ECONNABORTED' ||
+        String(error?.message || '').toLowerCase().includes('network error') ||
+        String(error?.message || '').toLowerCase().includes('timeout');
 
-      console.log(
-        '================================'
-      );
+      const isAlreadySavedOrGenFailed =
+        isNetworkOrTimeoutError ||
+        lowerDetail.includes('failed to generate') ||
+        lowerDetail.includes('already') ||
+        lowerDetail.includes('submitted') ||
+        lowerDetail.includes('answered') ||
+        lowerDetail.includes('not found') ||
+        lowerDetail.includes('does not belong');
 
+      if (isAlreadySavedOrGenFailed) {
+        const recovered = await fetchOrGenerateNextQuestion();
+        if (recovered) {
+          return;
+        }
 
-      showPopup(
-        'error',
-        'Submission Failed',
-        error?.response?.data?.detail || 'Unable to submit your answer. Please try again.'
-      );
+        if (mountedRef.current) {
+          showPopup(
+            'warning',
+            'Next Question Delayed',
+            'Your answer was saved, but generating the next question took too long. Tap Retry to load the next question.',
+            async () => {
+              setIsSubmitting(true);
+              const retried = await fetchOrGenerateNextQuestion();
+              if (mountedRef.current) {
+                setIsSubmitting(false);
+                if (!retried) {
+                  showPopup(
+                    'error',
+                    'Still Unavailable',
+                    'Server could not generate the next question right now. Please try again in a moment.'
+                  );
+                }
+              }
+            },
+            'Retry'
+          );
+        }
+        return;
+      }
 
-
+      if (mountedRef.current) {
+        showPopup(
+          'error',
+          'Submission Failed',
+          typeof rawDetail === 'string' && rawDetail.trim()
+            ? rawDetail
+            : 'Unable to submit your answer. Please try again.'
+        );
+      }
     } finally {
-
-      setIsSubmitting(false);
-
+      submitActionRef.current = false;
+      if (mountedRef.current) {
+        setIsSubmitting(false);
+      }
     }
-
   };
 
 
@@ -1862,19 +1602,76 @@ useEffect(() => {
      END INTERVIEW
   ===================================================== */
 
-    const handleEndCall = () => {
+  const terminateSessionAndExit = useCallback(async () => {
+    interviewActiveRef.current = false;
+    integrityQueueRef.current = [];
+    setIsCameraEnabled(false);
+
+    try {
+      if (audioRecorder.isRecording) {
+        await audioRecorder.stop();
+      }
+    } catch {}
+
+    try {
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+      });
+    } catch {}
+
+    try {
+      await ScreenCapture.allowScreenCaptureAsync('rojgarx-interview');
+    } catch {}
+
+    if (sessionId) {
+      for (const prefix of ['/interview', '/interviews']) {
+        try {
+          await api.post(`${prefix}/${sessionId}/end`);
+          break;
+        } catch (err: any) {
+          console.log('End interview try failed on', prefix, err?.response?.status);
+        }
+      }
+    }
+
+    try {
+      await AsyncStorage.multiRemove([
+        'active_interview_session',
+        'current_interview_session',
+        'interview_session_id',
+      ]);
+    } catch {}
+
+    navigation.goBack();
+  }, [audioRecorder, navigation, sessionId]);
+
+  const handleEndCall = useCallback(() => {
     showPopup(
       'confirm',
       'End Interview?',
-      'Are you sure you want to end the interview?',
+      'Are you sure you want to end this interview? This session will be permanently closed.',
       () => {
-        interviewActiveRef.current = false;
-        integrityQueueRef.current = [];
-        navigation.goBack();
+        void terminateSessionAndExit();
       },
       'End Interview'
     );
-  };
+  }, [showPopup, terminateSessionAndExit]);
+
+  useEffect(() => {
+    const onBackPress = () => {
+      if (isSubmitting || isTranscribing) return true;
+      if (popup.visible) {
+        closePopup(false);
+        return true;
+      }
+      handleEndCall();
+      return true;
+    };
+
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => sub.remove();
+  }, [isSubmitting, isTranscribing, popup.visible, handleEndCall]);
 
 
   /* =====================================================
@@ -1965,9 +1762,8 @@ useEffect(() => {
       <View style={styles.header}>
 
         <TouchableOpacity
-          onPress={() =>
-            navigation.goBack()
-          }
+          onPress={handleEndCall}
+          disabled={isSubmitting || isTranscribing}
           activeOpacity={0.7}
           style={styles.iconButton}
         >
@@ -2511,7 +2307,10 @@ useEffect(() => {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* ANIMATED POPUP MODAL */}
+      {/* =================================================
+          ANIMATED POPUP MODAL
+      ================================================= */}
+
       <Modal
         transparent
         visible={popup.visible}
@@ -3070,6 +2869,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
+
+  /* ANIMATED POPUP */
+
   alertBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(2, 6, 15, 0.8)',
@@ -3077,6 +2879,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 28,
   },
+
   alertCard: {
     width: '100%',
     backgroundColor: '#0E1629',
@@ -3088,6 +2891,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     elevation: 18,
   },
+
   alertIconBadge: {
     width: 66,
     height: 66,
@@ -3096,6 +2900,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 16,
   },
+
   alertTitle: {
     fontSize: 20,
     fontWeight: '800',
@@ -3103,6 +2908,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 8,
   },
+
   alertMessage: {
     fontSize: 14,
     color: '#94A3B8',
@@ -3110,11 +2916,13 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     marginBottom: 22,
   },
+
   alertBtnRow: {
     flexDirection: 'row',
     width: '100%',
     gap: 12,
   },
+
   alertCancelBtn: {
     flex: 1,
     paddingVertical: 14,
@@ -3122,17 +2930,20 @@ const styles = StyleSheet.create({
     backgroundColor: '#1E293B',
     alignItems: 'center',
   },
+
   alertCancelText: {
     color: '#CBD5E1',
     fontSize: 15,
     fontWeight: '700',
   },
+
   alertConfirmBtn: {
     flex: 1,
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: 'center',
   },
+
   alertButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
