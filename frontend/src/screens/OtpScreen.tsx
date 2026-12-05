@@ -9,7 +9,7 @@ import {
   KeyboardAvoidingView, 
   Platform, 
   Animated,
-  Alert,
+  ActivityIndicator,
   Modal
 } from 'react-native';
 
@@ -38,6 +38,7 @@ const OtpScreen = ({ navigation, route }: any) => {
   const [resendCount, setResendCount] = useState<number>(0);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
   const [isResending, setIsResending] = useState<boolean>(false);
+  const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [popupData, setPopupData] = useState<{
     visible: boolean;
@@ -148,93 +149,99 @@ const OtpScreen = ({ navigation, route }: any) => {
   };
 
   const handleVerify = async () => {
-  const enteredOtp = otp.join('').trim();
+    if (isVerifying) return;
+    const enteredOtp = otp.join('').trim();
 
-  // Email missing protection
-  if (!email) {
-    Alert.alert(
-      'Error',
-      'Email information is missing. Please go back and enter your email again.'
-    );
-    return;
-  }
-
-  // OTP incomplete
-  if (enteredOtp.length !== 6) {
-    Alert.alert(
-      'Invalid OTP',
-      'Please enter the 6-digit OTP'
-    );
-    return;
-  }
-
-  try {
-    const response = await api.post('/auth/verify-otp', null, {
-      params: {
-        email: email.trim().toLowerCase(),
-        otp: enteredOtp,
-      },
-    });
-
-    console.log('Verify OTP response:', response.data);
-
-    const accessToken = response.data?.access_token;
-
-    if (!accessToken) {
-      Alert.alert(
-        'Error',
-        'Verification succeeded but access token was not received.'
+    // Email missing protection
+    if (!email) {
+      showCustomPopup(
+        'Email Missing',
+        'Email information is missing. Please go back and enter your email again.',
+        'error'
       );
       return;
     }
 
-    // Save JWT token
-    await AsyncStorage.setItem('access_token', accessToken);
-
-    console.log('Access Token saved successfully');
-
-    // Success animation
-    setIsSuccess(true);
-
-    Animated.parallel([
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        tension: 15,
-        friction: 4,
-        useNativeDriver: true,
-      }),
-
-      Animated.timing(opacityAnim, {
-        toValue: 1,
-        duration: 300,
-        useNativeDriver: true,
-      }),
-    ]).start();
-
-    // Backend se next route lo
-    const nextRoute = response.data?.next_route;
-
-    // Only navigate AFTER successful verification
-    setTimeout(() => {
-      const targetScreen = nextRoute === 'home' ? 'MainTabs' : 'ResumeUpload';
-      navigation.dispatch(
-        CommonActions.reset({
-          index: 0,
-          routes: [{ name: targetScreen }],
-        })
+    // OTP incomplete
+    if (enteredOtp.length !== 6) {
+      showCustomPopup(
+        'Invalid OTP',
+        'Please enter the complete 6-digit verification code.',
+        'error'
       );
-    }, 2000);
+      return;
+    }
 
-  } catch (error: any) {
-    console.log('Verify OTP Error:', error);
+    try {
+      setIsVerifying(true);
+      const response = await api.post('/auth/verify-otp', null, {
+        params: {
+          email: email.trim().toLowerCase(),
+          otp: enteredOtp,
+        },
+      });
 
-    const message =
-      error?.response?.data?.detail ||
-      'OTP verification failed. Please try again.';
+      console.log('Verify OTP response:', response.data);
 
-    Alert.alert('Verification Failed', message);
-  }
-};
+      const accessToken = response.data?.access_token;
+
+      if (!accessToken) {
+        showCustomPopup(
+          'Verification Error',
+          'Verification succeeded but access token was not received.',
+          'error'
+        );
+        return;
+      }
+
+      // Save JWT token
+      await AsyncStorage.setItem('access_token', accessToken);
+
+      console.log('Access Token saved successfully');
+
+      // Success animation
+      setIsSuccess(true);
+
+      Animated.parallel([
+        Animated.spring(scaleAnim, {
+          toValue: 1,
+          tension: 15,
+          friction: 4,
+          useNativeDriver: true,
+        }),
+
+        Animated.timing(opacityAnim, {
+          toValue: 1,
+          duration: 300,
+          useNativeDriver: true,
+        }),
+      ]).start();
+
+      // Backend se next route lo
+      const nextRoute = response.data?.next_route;
+
+      // Only navigate AFTER successful verification
+      setTimeout(() => {
+        const targetScreen = nextRoute === 'home' ? 'MainTabs' : 'ResumeUpload';
+        navigation.dispatch(
+          CommonActions.reset({
+            index: 0,
+            routes: [{ name: targetScreen }],
+          })
+        );
+      }, 2000);
+    } catch (error: any) {
+      console.log('Verify OTP Error:', error);
+
+      const message =
+        error?.response?.data?.detail ||
+        'OTP verification failed. Please try again.';
+
+      showCustomPopup('Verification Failed', message, 'error');
+    } finally {
+      setIsVerifying(false);
+    }
+  };
 
   return (
     <View style={styles.mainContainer}>
@@ -335,8 +342,17 @@ const OtpScreen = ({ navigation, route }: any) => {
                 </View>
 
                 {/* Verify Button */}
-                <TouchableOpacity style={styles.verifyBtn} onPress={handleVerify} activeOpacity={0.8}>
-                  <Text style={styles.verifyBtnText}>Verify</Text>
+                <TouchableOpacity
+                  style={[styles.verifyBtn, isVerifying && { opacity: 0.7 }]}
+                  onPress={handleVerify}
+                  activeOpacity={0.8}
+                  disabled={isVerifying}
+                >
+                  {isVerifying ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.verifyBtnText}>Verify</Text>
+                  )}
                 </TouchableOpacity>
 
               </View>

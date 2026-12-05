@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { 
   View, 
   Text, 
@@ -8,41 +8,66 @@ import {
   ImageBackground, 
   KeyboardAvoidingView, 
   Platform,
-  Alert,
+  Animated,
+  Modal,
+  ActivityIndicator,
 } from 'react-native';
 
 import { api } from '../services/api';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 
 const LoginScreen = ({ navigation }: any) => {
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
+  const [sending, setSending] = useState(false);
+
+  const [popup, setPopup] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+  }>({ visible: false, title: '', message: '' });
+
+  const popupOpacity = useRef(new Animated.Value(0)).current;
+  const popupScale = useRef(new Animated.Value(0.85)).current;
+
+  const showPopup = (title: string, message: string) => {
+    popupOpacity.setValue(0);
+    popupScale.setValue(0.85);
+    setPopup({ visible: true, title, message });
+    Animated.parallel([
+      Animated.timing(popupOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+      Animated.spring(popupScale, { toValue: 1, tension: 65, friction: 8, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const closePopup = () => {
+    Animated.parallel([
+      Animated.timing(popupOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
+      Animated.timing(popupScale, { toValue: 0.9, duration: 150, useNativeDriver: true }),
+    ]).start(() => setPopup((prev) => ({ ...prev, visible: false })));
+  };
 
 const handleContinue = async () => {
+  if (sending) return;
   const normalizedEmail = email.trim().toLowerCase();
 
   if (!normalizedEmail) {
-    Alert.alert(
-      'Email Required',
-      'Please enter email'
-    );
+    showPopup('Email Required', 'Please enter your email address to continue.');
     return;
   }
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   if (!emailRegex.test(normalizedEmail)) {
-    Alert.alert(
-      'Invalid Email',
-      'Please enter a valid email'
-    );
+    showPopup('Invalid Email', 'Please enter a valid email address (e.g. name@example.com).');
     return;
   }
 
   try {
+    setSending(true);
     const response = await api.post(
       '/auth/send-otp',
       null,
@@ -53,31 +78,21 @@ const handleContinue = async () => {
       }
     );
 
-    console.log(
-      'Send OTP response:',
-      response.data
-    );
+    console.log('Send OTP response:', response.data);
 
     navigation.navigate('Otp', {
       email: normalizedEmail,
     });
-
   } catch (error: any) {
-
-    console.log(
-      'Send OTP Error:',
-      error?.response?.data || error
-    );
-    
+    console.log('Send OTP Error:', error?.response?.data || error);
 
     const message =
       error?.response?.data?.detail ||
       'Unable to send OTP. Please try again.';
 
-    Alert.alert(
-      'Error',
-      message
-    );
+    showPopup('OTP Failed', message);
+  } finally {
+    setSending(false);
   }
 };
 
@@ -128,8 +143,17 @@ const handleContinue = async () => {
               </View>
 
               {/* Continue Button */}
-              <TouchableOpacity style={styles.continueBtn} onPress={handleContinue} activeOpacity={0.8}>
-                <Text style={styles.continueBtnText}>Continue</Text>
+              <TouchableOpacity
+                style={[styles.continueBtn, sending && { opacity: 0.7 }]}
+                onPress={handleContinue}
+                activeOpacity={0.8}
+                disabled={sending}
+              >
+                {sending ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.continueBtnText}>Continue</Text>
+                )}
               </TouchableOpacity>
 
               {/* Terms and Conditions */}
@@ -142,6 +166,37 @@ const handleContinue = async () => {
           </KeyboardAvoidingView>
         </LinearGradient>
       </ImageBackground>
+
+      {/* ANIMATED POPUP MODAL */}
+      <Modal
+        transparent
+        visible={popup.visible}
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={closePopup}
+      >
+        <Animated.View style={[styles.alertBackdrop, { opacity: popupOpacity }]}>
+          <Animated.View
+            style={[
+              styles.alertCard,
+              { transform: [{ scale: popupScale }] },
+            ]}
+          >
+            <View style={styles.alertIconBadge}>
+              <Ionicons name="alert-circle" size={34} color="#EF4444" />
+            </View>
+            <Text style={styles.alertTitle}>{popup.title}</Text>
+            <Text style={styles.alertMessage}>{popup.message}</Text>
+            <TouchableOpacity
+              style={styles.alertButton}
+              activeOpacity={0.85}
+              onPress={closePopup}
+            >
+              <Text style={styles.alertButtonText}>Got It</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </Animated.View>
+      </Modal>
     </View>
   );
 };
@@ -244,7 +299,62 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     fontWeight: '600',
     textDecorationLine: 'underline',
-  }
+  },
+
+  alertBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 15, 0.78)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+  },
+  alertCard: {
+    width: '100%',
+    backgroundColor: '#0E1629',
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: 'rgba(239, 68, 68, 0.35)',
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 22,
+    alignItems: 'center',
+    elevation: 18,
+  },
+  alertIconBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  alertTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#94A3B8',
+    textAlign: 'center',
+    lineHeight: 21,
+    marginBottom: 22,
+  },
+  alertButton: {
+    width: '100%',
+    backgroundColor: '#FF6B00',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+  },
+  alertButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
 });
 
 export default LoginScreen;

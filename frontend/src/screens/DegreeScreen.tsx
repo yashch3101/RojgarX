@@ -8,7 +8,7 @@ import {
   ScrollView,
   TextInput,
   Modal,
-  Alert,
+  Animated,
   ActivityIndicator,
   RefreshControl
 } from 'react-native';
@@ -195,6 +195,33 @@ const DegreeScreen = () => {
   const [selectedLevel, setSelectedLevel] = useState<'All' | 'UG Degree' | 'PG Degree'>('All');
   const [maxBudgetPerSem, setMaxBudgetPerSem] = useState<number>(200000);
 
+
+  const [popup, setPopup] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+  }>({ visible: false, title: '', message: '' });
+
+  const popupOpacity = useRef(new Animated.Value(0)).current;
+  const popupScale = useRef(new Animated.Value(0.85)).current;
+
+  const showPopup = (title: string, message: string) => {
+    popupOpacity.setValue(0);
+    popupScale.setValue(0.85);
+    setPopup({ visible: true, title, message });
+    Animated.parallel([
+      Animated.timing(popupOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+      Animated.spring(popupScale, { toValue: 1, tension: 65, friction: 8, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const closePopup = () => {
+    Animated.parallel([
+      Animated.timing(popupOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
+      Animated.timing(popupScale, { toValue: 0.9, duration: 150, useNativeDriver: true }),
+    ]).start(() => setPopup((prev) => ({ ...prev, visible: false })));
+  };
+
   // Degree Screen Notifications state
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
@@ -362,7 +389,7 @@ const DegreeScreen = () => {
         return prev.filter((item) => item !== id);
       }
       if (prev.length >= 3) {
-        Alert.alert('Limit Reached', 'You can compare up to 3 universities/degrees at a time.');
+        showPopup('Limit Reached', 'You can compare up to 3 universities/degrees at a time.');
         return prev;
       }
       return [...prev, id];
@@ -371,7 +398,7 @@ const DegreeScreen = () => {
 
   const handleOpenCompare = () => {
     if (comparedDegrees.length < 2) {
-      Alert.alert(
+      showPopup(
         'Select at least 2 degrees',
         'Check the "Compare" box on at least 2 degree cards to compare universities side by side.'
       );
@@ -996,6 +1023,37 @@ const DegreeScreen = () => {
           </View>
         </View>
       </Modal>
+
+      {/* ANIMATED ALERT POPUP */}
+      <Modal
+        transparent
+        visible={popup.visible}
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={closePopup}
+      >
+        <Animated.View style={[styles.alertBackdrop, { opacity: popupOpacity }]}>
+          <Animated.View
+            style={[
+              styles.alertCard,
+              { transform: [{ scale: popupScale }] },
+            ]}
+          >
+            <View style={styles.alertIconBadge}>
+              <Ionicons name="information-circle" size={34} color="#FF6B00" />
+            </View>
+            <Text style={styles.alertTitle}>{popup.title}</Text>
+            <Text style={styles.alertMessage}>{popup.message}</Text>
+            <TouchableOpacity
+              style={styles.alertButton}
+              activeOpacity={0.85}
+              onPress={closePopup}
+            >
+              <Text style={styles.alertButtonText}>Got It</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </Animated.View>
+      </Modal>
     </View>
   );
 };
@@ -1146,6 +1204,61 @@ const styles = StyleSheet.create({
   notifItemTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '700', flex: 1 },
   notifItemBody: { color: '#94A3B8', fontSize: 13, lineHeight: 19 },
   unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF6B00' },
+
+  alertBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 15, 0.78)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+  },
+  alertCard: {
+    width: '100%',
+    backgroundColor: '#0E1629',
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 107, 0, 0.35)',
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 22,
+    alignItems: 'center',
+    elevation: 18,
+  },
+  alertIconBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(255, 107, 0, 0.14)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  alertTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#94A3B8',
+    textAlign: 'center',
+    lineHeight: 21,
+    marginBottom: 22,
+  },
+  alertButton: {
+    width: '100%',
+    backgroundColor: '#FF6B00',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+  },
+  alertButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
 });
 
 export default DegreeScreen;

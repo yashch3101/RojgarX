@@ -8,7 +8,7 @@ import {
   ScrollView,
   TextInput,
   Modal,
-  Alert,
+  Animated,
   ActivityIndicator,
   RefreshControl,
   KeyboardAvoidingView,
@@ -141,6 +141,38 @@ const FreelanceScreen = () => {
     payouts: { currency: 'INR', totalEarned: 0, pendingEscrow: 0 },
   });
   const [loadingWork, setLoadingWork] = useState<boolean>(false);
+
+
+  const [popup, setPopup] = useState<{
+    visible: boolean;
+    type: 'success' | 'error' | 'info';
+    title: string;
+    message: string;
+  }>({ visible: false, type: 'info', title: '', message: '' });
+
+  const popupOpacity = useRef(new Animated.Value(0)).current;
+  const popupScale = useRef(new Animated.Value(0.85)).current;
+
+  const showPopup = (
+    type: 'success' | 'error' | 'info',
+    title: string,
+    message: string
+  ) => {
+    popupOpacity.setValue(0);
+    popupScale.setValue(0.85);
+    setPopup({ visible: true, type, title, message });
+    Animated.parallel([
+      Animated.timing(popupOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+      Animated.spring(popupScale, { toValue: 1, tension: 65, friction: 8, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const closePopup = () => {
+    Animated.parallel([
+      Animated.timing(popupOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
+      Animated.timing(popupScale, { toValue: 0.9, duration: 150, useNativeDriver: true }),
+    ]).start(() => setPopup((prev) => ({ ...prev, visible: false })));
+  };
 
   // Freelance Screen Notifications state
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -332,7 +364,7 @@ const FreelanceScreen = () => {
   const handleSubmitBid = async () => {
     if (!selectedProject) return;
     if (!bidAmount.trim()) {
-      Alert.alert('Enter Bid Amount', 'Please enter your proposed budget or rate.');
+      showPopup('error', 'Enter Bid Amount', 'Please enter your proposed budget or rate.');
       return;
     }
 
@@ -347,13 +379,14 @@ const FreelanceScreen = () => {
 
       setSelectedProject(null);
       await fetchMyWork();
-      Alert.alert(
+      showPopup(
+        'success',
         'Proposal Submitted',
         `Your bid for "${selectedProject.title}" has been saved.`
       );
     } catch (err) {
       console.error('Submit bid error:', err);
-      Alert.alert('Error', 'Could not submit your proposal. Please try again.');
+      showPopup('error', 'Submission Failed', 'Could not submit your proposal. Please try again.');
     } finally {
       setSubmittingBid(false);
     }
@@ -361,7 +394,8 @@ const FreelanceScreen = () => {
 
   const handleCreateProject = async () => {
     if (!postTitle.trim() || !postRateLabel.trim() || !postBudgetLabel.trim()) {
-      Alert.alert(
+      showPopup(
+        'error',
         'Missing Fields',
         'Please enter project title, rate label, and budget label.'
       );
@@ -395,10 +429,10 @@ const FreelanceScreen = () => {
       setPostRateLabel('');
       setPostBudgetLabel('');
       await fetchProjects();
-      Alert.alert('Project Posted', 'Your freelance project is now live.');
+      showPopup('success', 'Project Posted', 'Your freelance project is now live.');
     } catch (err) {
       console.error('Create project error:', err);
-      Alert.alert('Error', 'Could not post project. Please try again.');
+      showPopup('error', 'Error', 'Could not post project. Please try again.');
     } finally {
       setCreatingProject(false);
     }
@@ -415,7 +449,7 @@ const FreelanceScreen = () => {
     if (step === 2) {
       const target = projects[0];
       if (!target) {
-        Alert.alert('No Projects', 'No freelance project available to bid on right now.');
+        showPopup('info', 'No Projects', 'No freelance project available to bid on right now.');
         return;
       }
       openBidForProject(target);
@@ -1217,6 +1251,76 @@ const FreelanceScreen = () => {
           </View>
         </View>
       </Modal>
+
+      {/* ANIMATED ALERT POPUP */}
+      <Modal
+        transparent
+        visible={popup.visible}
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={closePopup}
+      >
+        <Animated.View style={[styles.alertBackdrop, { opacity: popupOpacity }]}>
+          <Animated.View
+            style={[
+              styles.alertCard,
+              {
+                borderColor:
+                  popup.type === 'success'
+                    ? 'rgba(16, 185, 129, 0.35)'
+                    : popup.type === 'error'
+                      ? 'rgba(239, 68, 68, 0.35)'
+                      : 'rgba(255, 107, 0, 0.35)',
+                transform: [{ scale: popupScale }],
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.alertIconBadge,
+                {
+                  backgroundColor:
+                    popup.type === 'success'
+                      ? 'rgba(16, 185, 129, 0.14)'
+                      : popup.type === 'error'
+                        ? 'rgba(239, 68, 68, 0.14)'
+                        : 'rgba(255, 107, 0, 0.14)',
+                },
+              ]}
+            >
+              <Ionicons
+                name={
+                  popup.type === 'success'
+                    ? 'checkmark-circle'
+                    : popup.type === 'error'
+                      ? 'alert-circle'
+                      : 'information-circle'
+                }
+                size={36}
+                color={
+                  popup.type === 'success'
+                    ? '#10B981'
+                    : popup.type === 'error'
+                      ? '#EF4444'
+                      : '#FF6B00'
+                }
+              />
+            </View>
+            <Text style={styles.alertTitle}>{popup.title}</Text>
+            <Text style={styles.alertMessage}>{popup.message}</Text>
+            <TouchableOpacity
+              style={[
+                styles.alertButton,
+                { backgroundColor: popup.type === 'success' ? '#10B981' : '#FF6B00' },
+              ]}
+              activeOpacity={0.85}
+              onPress={closePopup}
+            >
+              <Text style={styles.alertButtonText}>Got It</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </Animated.View>
+      </Modal>
     </View>
   );
 };
@@ -1547,6 +1651,58 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     flexShrink: 0,
+  },
+
+  alertBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 15, 0.78)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+  },
+  alertCard: {
+    width: '100%',
+    backgroundColor: '#0E1629',
+    borderRadius: 24,
+    borderWidth: 1.5,
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 22,
+    alignItems: 'center',
+    elevation: 18,
+  },
+  alertIconBadge: {
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  alertTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#94A3B8',
+    textAlign: 'center',
+    lineHeight: 21,
+    marginBottom: 22,
+  },
+  alertButton: {
+    width: '100%',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+  },
+  alertButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
   },
 });
 

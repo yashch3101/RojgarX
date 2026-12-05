@@ -12,7 +12,7 @@ import {
   Easing,
   TextInput,
   ActivityIndicator,
-  Alert,
+  Modal,
   AppState,
   AppStateStatus,
 } from 'react-native';
@@ -46,6 +46,51 @@ import * as ScreenCapture from 'expo-screen-capture';
 const InterviewSessionScreen = ({ navigation, route }: any) => {
 
   const insets = useSafeAreaInsets();
+
+
+  const [popup, setPopup] = useState<{
+    visible: boolean;
+    type: 'warning' | 'error' | 'confirm';
+    title: string;
+    message: string;
+    confirmText?: string;
+    onConfirm?: () => void;
+  }>({ visible: false, type: 'warning', title: '', message: '' });
+
+  const popupOpacity = useRef(new Animated.Value(0)).current;
+  const popupScale = useRef(new Animated.Value(0.85)).current;
+
+  const showPopup = useCallback(
+    (
+      type: 'warning' | 'error' | 'confirm',
+      title: string,
+      message: string,
+      onConfirm?: () => void,
+      confirmText = 'OK'
+    ) => {
+      popupOpacity.setValue(0);
+      popupScale.setValue(0.85);
+      setPopup({ visible: true, type, title, message, confirmText, onConfirm });
+      Animated.parallel([
+        Animated.timing(popupOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+        Animated.spring(popupScale, { toValue: 1, tension: 65, friction: 8, useNativeDriver: true }),
+      ]).start();
+    },
+    [popupOpacity, popupScale]
+  );
+
+  const closePopup = (runConfirm = false) => {
+    const callback = runConfirm ? popup.onConfirm : undefined;
+    Animated.parallel([
+      Animated.timing(popupOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
+      Animated.timing(popupScale, { toValue: 0.9, duration: 150, useNativeDriver: true }),
+    ]).start(() => {
+      setPopup((prev) => ({ ...prev, visible: false }));
+      if (callback) callback();
+    });
+  };
+
+
   const isScreenFocused = useIsFocused();
 
   /* =====================================================
@@ -68,15 +113,11 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
         'InterviewSessionScreen: sessionId is missing'
       );
 
-      Alert.alert(
+      showPopup(
+        'error',
         'Interview Error',
         'Interview session ID is missing. Please start the interview again.',
-        [
-          {
-            text: 'OK',
-            onPress: () => navigation.goBack(),
-          },
-        ]
+        () => navigation.goBack()
       );
 
     }
@@ -462,40 +503,24 @@ const InterviewSessionScreen = ({ navigation, route }: any) => {
          * continue / warning / terminate.
          */
         if (result?.action === 'warning' && mountedRef.current && interviewActiveRef.current) {
-          Alert.alert(
+          showPopup(
+            'warning',
             'Interview Integrity Warning',
             result?.message ||
-              'Please remain focused on the interview and keep your camera and microphone available.',
-            [
-              {
-                text: 'OK',
-              },
-            ]
+              'Please remain focused on the interview and keep your camera and microphone available.'
           );
         }
 
         if (result?.action === 'terminate') {
-          interviewActiveRef.current =
-            false;
-
-          /*
-           * Do not process stale integrity
-           * events after termination.
-           */
+          interviewActiveRef.current = false;
           integrityQueueRef.current = [];
 
-          Alert.alert(
+          showPopup(
+            'error',
             'Interview Terminated',
             result?.message ||
               'The interview has been terminated because of an integrity violation.',
-            [
-              {
-                text: 'OK',
-                onPress: () => {
-                  navigation.goBack();
-                },
-              },
-            ]
+            () => navigation.goBack()
           );
 
           break;
@@ -984,7 +1009,8 @@ useEffect(() => {
       const permission = await requestRecordingPermissionsAsync();
 
       if (!permission.granted) {
-        Alert.alert(
+        showPopup(
+          'warning',
           'Microphone Permission',
           'Microphone permission is required to record your answer.'
         );
@@ -1026,7 +1052,8 @@ useEffect(() => {
 
       if (mountedRef.current) {
         setIsRecording(false);
-        Alert.alert(
+        showPopup(
+          'error',
           'Microphone Unavailable',
           'The microphone could not be started. Please try again.'
         );
@@ -1385,7 +1412,8 @@ useEffect(() => {
           isScreenFocused
         ) {
 
-          Alert.alert(
+          showPopup(
+            'warning',
             'No Speech Detected',
             'We could not detect speech in that recording. Please try again or type your answer manually.'
           );
@@ -1443,11 +1471,10 @@ useEffect(() => {
         isScreenFocused
       ) {
 
-        Alert.alert(
+        showPopup(
+          'error',
           'Transcription Failed',
-          getTranscriptionErrorMessage(
-            error
-          )
+          getTranscriptionErrorMessage(error)
         );
 
       }
@@ -1559,34 +1586,19 @@ useEffect(() => {
   const handleSubmitAnswer = async () => {
 
     if (!sessionId) {
-
-      Alert.alert(
-        'Interview Error',
-        'Session ID is missing. Please restart the interview.'
-      );
-
+      showPopup('error', 'Interview Error', 'Session ID is missing. Please restart the interview.');
       return;
     }
 
 
     if (!question?.id) {
-
-      Alert.alert(
-        'Interview Error',
-        'Question ID is missing. Please restart the interview.'
-      );
-
+      showPopup('error', 'Interview Error', 'Question ID is missing. Please restart the interview.');
       return;
     }
 
 
     if (!answer.trim()) {
-
-      Alert.alert(
-        'Answer Required',
-        'Please provide an answer before continuing.'
-      );
-
+      showPopup('warning', 'Answer Required', 'Please provide an answer before continuing.');
       return;
     }
 
@@ -1711,12 +1723,7 @@ useEffect(() => {
 
 
         if (!finalSessionId) {
-
-          Alert.alert(
-            'Interview Error',
-            'Interview completed, but session ID could not be found.'
-          );
-
+          showPopup('error', 'Interview Error', 'Interview completed, but session ID could not be found.');
           return;
         }
 
@@ -1811,10 +1818,7 @@ useEffect(() => {
          NO NEXT QUESTION
       ================================================= */
 
-      Alert.alert(
-        'Interview Error',
-        'No next question was returned by the server.'
-      );
+      showPopup('error', 'Interview Error', 'No next question was returned by the server.');
 
 
     } catch (error: any) {
@@ -1838,10 +1842,10 @@ useEffect(() => {
       );
 
 
-      Alert.alert(
+      showPopup(
+        'error',
         'Submission Failed',
-        error?.response?.data?.detail ||
-        'Unable to submit your answer. Please try again.'
+        error?.response?.data?.detail || 'Unable to submit your answer. Please try again.'
       );
 
 
@@ -1858,33 +1862,18 @@ useEffect(() => {
      END INTERVIEW
   ===================================================== */
 
-  const handleEndCall = () => {
-
-    Alert.alert(
+    const handleEndCall = () => {
+    showPopup(
+      'confirm',
       'End Interview?',
       'Are you sure you want to end the interview?',
-      [
-
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-
-        {
-          text: 'End',
-          style: 'destructive',
-
-          onPress: () => {
-            interviewActiveRef.current = false;
-            integrityQueueRef.current = [];
-            navigation.goBack();
-          },
-
-        },
-
-      ]
+      () => {
+        interviewActiveRef.current = false;
+        integrityQueueRef.current = [];
+        navigation.goBack();
+      },
+      'End Interview'
     );
-
   };
 
 
@@ -2522,6 +2511,94 @@ useEffect(() => {
         </ScrollView>
       </KeyboardAvoidingView>
 
+      {/* ANIMATED POPUP MODAL */}
+      <Modal
+        transparent
+        visible={popup.visible}
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={() => closePopup(false)}
+      >
+        <Animated.View style={[styles.alertBackdrop, { opacity: popupOpacity }]}>
+          <Animated.View
+            style={[
+              styles.alertCard,
+              {
+                borderColor:
+                  popup.type === 'warning'
+                    ? 'rgba(245, 158, 11, 0.4)'
+                    : 'rgba(239, 68, 68, 0.4)',
+                transform: [{ scale: popupScale }],
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.alertIconBadge,
+                {
+                  backgroundColor:
+                    popup.type === 'warning'
+                      ? 'rgba(245, 158, 11, 0.14)'
+                      : 'rgba(239, 68, 68, 0.14)',
+                },
+              ]}
+            >
+              <Ionicons
+                name={
+                  popup.type === 'warning'
+                    ? 'warning'
+                    : popup.type === 'confirm'
+                      ? 'call'
+                      : 'alert-circle'
+                }
+                size={34}
+                color={popup.type === 'warning' ? '#F59E0B' : '#EF4444'}
+              />
+            </View>
+
+            <Text style={styles.alertTitle}>{popup.title}</Text>
+            <Text style={styles.alertMessage}>{popup.message}</Text>
+
+            {popup.type === 'confirm' ? (
+              <View style={styles.alertBtnRow}>
+                <TouchableOpacity
+                  style={styles.alertCancelBtn}
+                  activeOpacity={0.8}
+                  onPress={() => closePopup(false)}
+                >
+                  <Text style={styles.alertCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.alertConfirmBtn, { backgroundColor: '#EF4444' }]}
+                  activeOpacity={0.85}
+                  onPress={() => closePopup(true)}
+                >
+                  <Text style={styles.alertButtonText}>
+                    {popup.confirmText || 'End'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={[
+                  styles.alertConfirmBtn,
+                  {
+                    width: '100%',
+                    backgroundColor: popup.type === 'warning' ? '#F59E0B' : '#FF6B00',
+                  },
+                ]}
+                activeOpacity={0.85}
+                onPress={() => closePopup(true)}
+              >
+                <Text style={styles.alertButtonText}>
+                  {popup.confirmText || 'Got It'}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </Animated.View>
+        </Animated.View>
+      </Modal>
+
     </View>
   );
 };
@@ -2990,6 +3067,75 @@ const styles = StyleSheet.create({
 
   errorButtonText: {
     color: '#FFFFFF',
+    fontWeight: '700',
+  },
+
+  alertBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 15, 0.8)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+  },
+  alertCard: {
+    width: '100%',
+    backgroundColor: '#0E1629',
+    borderRadius: 24,
+    borderWidth: 1.5,
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 22,
+    alignItems: 'center',
+    elevation: 18,
+  },
+  alertIconBadge: {
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  alertTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#94A3B8',
+    textAlign: 'center',
+    lineHeight: 21,
+    marginBottom: 22,
+  },
+  alertBtnRow: {
+    flexDirection: 'row',
+    width: '100%',
+    gap: 12,
+  },
+  alertCancelBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 14,
+    backgroundColor: '#1E293B',
+    alignItems: 'center',
+  },
+  alertCancelText: {
+    color: '#CBD5E1',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  alertConfirmBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+  },
+  alertButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
     fontWeight: '700',
   },
 

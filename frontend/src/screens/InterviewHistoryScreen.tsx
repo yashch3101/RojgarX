@@ -2,6 +2,7 @@ import React, {
   useCallback,
   useEffect,
   useState,
+  useRef,
 } from 'react';
 
 import {
@@ -12,7 +13,8 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  Alert,
+  Animated,
+  Modal,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -209,6 +211,32 @@ const InterviewHistoryScreen = ({
     setError,
   ] = useState<string | null>(null);
 
+  const [popup, setPopup] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+  }>({ visible: false, title: '', message: '' });
+
+  const popupOpacity = useRef(new Animated.Value(0)).current;
+  const popupScale = useRef(new Animated.Value(0.85)).current;
+
+  const showPopup = (title: string, message: string) => {
+    popupOpacity.setValue(0);
+    popupScale.setValue(0.85);
+    setPopup({ visible: true, title, message });
+    Animated.parallel([
+      Animated.timing(popupOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+      Animated.spring(popupScale, { toValue: 1, tension: 65, friction: 8, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const closePopup = () => {
+    Animated.parallel([
+      Animated.timing(popupOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
+      Animated.timing(popupScale, { toValue: 0.9, duration: 150, useNativeDriver: true }),
+    ]).start(() => setPopup((prev) => ({ ...prev, visible: false })));
+  };
+
 
   /* =====================================================
      LOAD HISTORY
@@ -401,12 +429,7 @@ const InterviewHistoryScreen = ({
   ) => {
 
     if (!item?.session_id) {
-
-      Alert.alert(
-        'Unable to open',
-        'Interview session ID is missing.'
-      );
-
+      showPopup('Unable to open', 'Interview session ID is missing.');
       return;
     }
 
@@ -915,6 +938,36 @@ const InterviewHistoryScreen = ({
         }
       />
 
+      <Modal
+        transparent
+        visible={popup.visible}
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={closePopup}
+      >
+        <Animated.View style={[styles.alertBackdrop, { opacity: popupOpacity }]}>
+          <Animated.View
+            style={[
+              styles.alertCard,
+              { transform: [{ scale: popupScale }] },
+            ]}
+          >
+            <View style={styles.alertIconBadge}>
+              <Ionicons name="alert-circle" size={34} color="#EF4444" />
+            </View>
+            <Text style={styles.alertTitle}>{popup.title}</Text>
+            <Text style={styles.alertMessage}>{popup.message}</Text>
+            <TouchableOpacity
+              style={styles.alertButton}
+              activeOpacity={0.85}
+              onPress={closePopup}
+            >
+              <Text style={styles.alertButtonText}>Got It</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </Animated.View>
+      </Modal>
+
     </View>
   );
 };
@@ -1273,6 +1326,61 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '800',
+  },
+
+  alertBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 15, 0.78)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+  },
+  alertCard: {
+    width: '100%',
+    backgroundColor: '#0E1629',
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: 'rgba(239, 68, 68, 0.35)',
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 22,
+    alignItems: 'center',
+    elevation: 18,
+  },
+  alertIconBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  alertTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#94A3B8',
+    textAlign: 'center',
+    lineHeight: 21,
+    marginBottom: 22,
+  },
+  alertButton: {
+    width: '100%',
+    backgroundColor: '#FF6B00',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+  },
+  alertButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
   },
 
 });

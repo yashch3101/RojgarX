@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,8 @@ import {
   TouchableOpacity,
   Image,
   Linking,
-  Alert,
+  Animated,
+  Modal,
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +25,34 @@ const JobDetailScreen = ({ route, navigation }: any) => {
   const [job, setJob] = useState<JobItem | null>(initialJob || null);
   const [loading, setLoading] = useState<boolean>(!initialJob);
   const [saving, setSaving] = useState<boolean>(false);
+
+
+  const [popup, setPopup] = useState<{
+    visible: boolean;
+    type: 'error' | 'info';
+    title: string;
+    message: string;
+  }>({ visible: false, type: 'error', title: '', message: '' });
+
+  const popupOpacity = useRef(new Animated.Value(0)).current;
+  const popupScale = useRef(new Animated.Value(0.85)).current;
+
+  const showPopup = (type: 'error' | 'info', title: string, message: string) => {
+    popupOpacity.setValue(0);
+    popupScale.setValue(0.85);
+    setPopup({ visible: true, type, title, message });
+    Animated.parallel([
+      Animated.timing(popupOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+      Animated.spring(popupScale, { toValue: 1, tension: 65, friction: 8, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const closePopup = () => {
+    Animated.parallel([
+      Animated.timing(popupOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
+      Animated.timing(popupScale, { toValue: 0.9, duration: 150, useNativeDriver: true }),
+    ]).start(() => setPopup((prev) => ({ ...prev, visible: false })));
+  };
 
   useEffect(() => {
     if (!jobId) return;
@@ -70,7 +99,7 @@ const JobDetailScreen = ({ route, navigation }: any) => {
     } catch (error) {
       console.error('Bookmark error:', error);
       setJob({ ...job, is_saved: !nextSaved });
-      Alert.alert('Error', 'Could not update saved job status.');
+      showPopup('error', 'Save Failed', 'Could not update saved job status. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -78,19 +107,14 @@ const JobDetailScreen = ({ route, navigation }: any) => {
 
   const handleApplyNow = async () => {
     if (!job?.application_url) {
-      Alert.alert('Unavailable', 'Application link is not available for this job.');
+      showPopup('info', 'Link Unavailable', 'Application link is not available for this job.');
       return;
     }
     try {
-      const supported = await Linking.canOpenURL(job.application_url);
-      if (supported) {
-        await Linking.openURL(job.application_url);
-      } else {
-        Alert.alert('Error', 'Cannot open application link.');
-      }
+      await Linking.openURL(job.application_url);
     } catch (error) {
       console.error('Open URL error:', error);
-      Alert.alert('Error', 'Failed to open application link.');
+      showPopup('error', 'Unable to Open Link', 'Could not open the application link in your browser.');
     }
   };
 
@@ -204,6 +228,57 @@ const JobDetailScreen = ({ route, navigation }: any) => {
           <Ionicons name="open-outline" size={18} color="#FFFFFF" />
         </TouchableOpacity>
       </View>
+
+      {/* ANIMATED POPUP MODAL */}
+      <Modal
+        transparent
+        visible={popup.visible}
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={closePopup}
+      >
+        <Animated.View style={[styles.alertBackdrop, { opacity: popupOpacity }]}>
+          <Animated.View
+            style={[
+              styles.alertCard,
+              {
+                borderColor:
+                  popup.type === 'info'
+                    ? 'rgba(255, 107, 0, 0.35)'
+                    : 'rgba(239, 68, 68, 0.35)',
+                transform: [{ scale: popupScale }],
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.alertIconBadge,
+                {
+                  backgroundColor:
+                    popup.type === 'info'
+                      ? 'rgba(255, 107, 0, 0.14)'
+                      : 'rgba(239, 68, 68, 0.14)',
+                },
+              ]}
+            >
+              <Ionicons
+                name={popup.type === 'info' ? 'information-circle' : 'alert-circle'}
+                size={34}
+                color={popup.type === 'info' ? '#FF6B00' : '#EF4444'}
+              />
+            </View>
+            <Text style={styles.alertTitle}>{popup.title}</Text>
+            <Text style={styles.alertMessage}>{popup.message}</Text>
+            <TouchableOpacity
+              style={styles.alertButton}
+              activeOpacity={0.85}
+              onPress={closePopup}
+            >
+              <Text style={styles.alertButtonText}>Got It</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </Animated.View>
+      </Modal>
     </View>
   );
 };
@@ -237,6 +312,59 @@ const styles = StyleSheet.create({
   footerBar: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#050B14', borderTopWidth: 1, borderTopColor: '#1E293B', paddingHorizontal: 20, paddingTop: 12 },
   applyButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: '#FF6B00', borderRadius: 16, paddingVertical: 15, gap: 8 },
   applyButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+
+  alertBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 15, 0.78)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+  },
+  alertCard: {
+    width: '100%',
+    backgroundColor: '#0E1629',
+    borderRadius: 24,
+    borderWidth: 1.5,
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 22,
+    alignItems: 'center',
+    elevation: 18,
+  },
+  alertIconBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  alertTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#94A3B8',
+    textAlign: 'center',
+    lineHeight: 21,
+    marginBottom: 22,
+  },
+  alertButton: {
+    width: '100%',
+    backgroundColor: '#FF6B00',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+  },
+  alertButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
 });
 
 export default JobDetailScreen;

@@ -41,6 +41,14 @@
           "cameraPermission": "Allow RojgarX to access your camera.",
           "cameraPermissionText": "RojgarX needs camera access for interview integrity monitoring."
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
       ]
     ],
     "extra": {

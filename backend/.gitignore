@@ -11,3 +11,6 @@ uploads/
 backend/uploads/
 !uploads/.gitkeep
 !backend/uploads/.gitkeep
+
+
+backend/storage/

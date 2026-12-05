@@ -5,24 +5,46 @@ import {
   StyleSheet,
   TouchableOpacity,
   Animated,
-  Alert,
   ActivityIndicator,
+  Modal,
 } from 'react-native';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather, FontAwesome } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { api } from '../services/api';
+type PopupType = 'success' | 'error' | 'info';
+
+interface PopupState {
+  visible: boolean;
+  type: PopupType;
+  title: string;
+  message: string;
+  buttonText: string;
+  onConfirm?: () => void;
+}
 
 const ResumeUploadScreen = ({ navigation }: any) => {
   const insets = useSafeAreaInsets();
 
   const [isUploading, setIsUploading] = useState(false);
 
-  // Animation Values
+  const [popup, setPopup] = useState<PopupState>({
+    visible: false,
+    type: 'info',
+    title: '',
+    message: '',
+    buttonText: 'OK',
+  });
+
+  // Screen Animation Values
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(40)).current;
+
+  // Popup Animation Values
+  const popupOpacity = useRef(new Animated.Value(0)).current;
+  const popupScale = useRef(new Animated.Value(0.85)).current;
 
   useEffect(() => {
     Animated.parallel([
@@ -40,6 +62,66 @@ const ResumeUploadScreen = ({ navigation }: any) => {
       }),
     ]).start();
   }, []);
+
+  // =========================================================
+  // CUSTOM ANIMATED POPUP HANDLERS
+  // =========================================================
+
+  const showPopup = (
+    type: PopupType,
+    title: string,
+    message: string,
+    buttonText = 'OK',
+    onConfirm?: () => void
+  ) => {
+    popupOpacity.setValue(0);
+    popupScale.setValue(0.85);
+
+    setPopup({
+      visible: true,
+      type,
+      title,
+      message,
+      buttonText,
+      onConfirm,
+    });
+
+    Animated.parallel([
+      Animated.timing(popupOpacity, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+      Animated.spring(popupScale, {
+        toValue: 1,
+        tension: 65,
+        friction: 8,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  const closePopup = () => {
+    const callback = popup.onConfirm;
+
+    Animated.parallel([
+      Animated.timing(popupOpacity, {
+        toValue: 0,
+        duration: 160,
+        useNativeDriver: true,
+      }),
+      Animated.timing(popupScale, {
+        toValue: 0.9,
+        duration: 160,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setPopup((prev) => ({ ...prev, visible: false, onConfirm: undefined }));
+      if (callback) {
+        callback();
+      }
+    });
+  };
 
   // =========================================================
   // PICK + UPLOAD RESUME
@@ -73,9 +155,11 @@ const ResumeUploadScreen = ({ navigation }: any) => {
       const file = result.assets?.[0];
 
       if (!file) {
-        Alert.alert(
+        showPopup(
+          'error',
           'Resume Required',
-          'Please select a resume file.'
+          'Please select a valid resume file to continue.',
+          'Select File'
         );
         return;
       }
@@ -94,9 +178,11 @@ const ResumeUploadScreen = ({ navigation }: any) => {
       const allowedExtensions = ['pdf', 'doc', 'docx'];
 
       if (!extension || !allowedExtensions.includes(extension)) {
-        Alert.alert(
-          'Invalid File',
-          'Please upload a PDF, DOC or DOCX file.'
+        showPopup(
+          'error',
+          'Invalid File Format',
+          'Only PDF, DOC, or DOCX files are supported.',
+          'Try Again'
         );
         return;
       }
@@ -108,9 +194,11 @@ const ResumeUploadScreen = ({ navigation }: any) => {
       const maxFileSize = 5 * 1024 * 1024;
 
       if (file.size && file.size > maxFileSize) {
-        Alert.alert(
+        showPopup(
+          'error',
           'File Too Large',
-          'Resume size must be less than 5 MB.'
+          'Please upload a resume smaller than 5 MB.',
+          'Got It'
         );
         return;
       }
@@ -134,78 +222,103 @@ const ResumeUploadScreen = ({ navigation }: any) => {
         } as any
       );
 
-      console.log('Uploading resume:', {
-        name: fileName,
-        uri: file.uri,
-        type: file.mimeType,
-        size: file.size,
-      });
-
       // -------------------------------------------------------
-      // 5. Send to backend
+      // 5. Send to backend (Native fetch for Android FormData)
       // -------------------------------------------------------
 
-      const response = await api.post(
-        '/resume/upload',
-        formData,
+      const token = await AsyncStorage.getItem('access_token');
+
+      const fetchRes = await fetch(
+        'http://129.121.188.132/api/resume/upload',
         {
+          method: 'POST',
           headers: {
-            'Content-Type': 'multipart/form-data',
+            Accept: 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
+          body: formData,
         }
       );
 
-      console.log(
-        'Resume upload response:',
-        response.data
-      );
+      const responseData = await fetchRes.json();
+
+      if (!fetchRes.ok) {
+        throw {
+          response: {
+            data: responseData,
+          },
+        };
+      }
 
       // -------------------------------------------------------
       // 6. Check backend response
       // -------------------------------------------------------
 
       if (
-        response.data?.processing_status === 'processed' &&
-        response.data?.text_extracted
+        responseData?.processing_status === 'processed' &&
+        responseData?.text_extracted
       ) {
-        Alert.alert(
-          'Resume Uploaded',
-          'Your resume has been uploaded and processed successfully.',
-          [
-            {
-              text: 'Continue',
-              onPress: () => {
-                navigation.navigate('ConnectProfiles');
-              },
-            },
-          ]
+        showPopup(
+          'success',
+          'Resume Analyzed!',
+          'Your resume has been uploaded and AI-parsed successfully.',
+          'Continue',
+          () => navigation.navigate('ConnectProfiles')
         );
       } else {
-        Alert.alert(
+        showPopup(
+          'info',
           'Resume Uploaded',
-          'Resume was uploaded, but text could not be processed yet.'
+          'Your resume was saved, though AI text extraction is still pending.',
+          'Continue',
+          () => navigation.navigate('ConnectProfiles')
         );
       }
-
     } catch (error: any) {
-      console.log(
-        'Resume Upload Error:',
-        error
-      );
+      console.log('Resume Upload Error:', error);
 
       const message =
         error?.response?.data?.detail ||
-        'Unable to upload resume. Please try again.';
+        'Unable to upload resume right now. Please check your connection and try again.';
 
-      Alert.alert(
+      showPopup(
+        'error',
         'Upload Failed',
-        message
+        message,
+        'Try Again'
       );
-
     } finally {
       setIsUploading(false);
     }
   };
+
+  // Popup styling helpers
+  const getPopupAccent = () => {
+    if (popup.type === 'success') {
+      return {
+        color: '#10B981',
+        bg: 'rgba(16, 185, 129, 0.14)',
+        border: 'rgba(16, 185, 129, 0.35)',
+        icon: 'checkmark-circle' as const,
+      };
+    }
+    if (popup.type === 'error') {
+      return {
+        color: '#EF4444',
+        bg: 'rgba(239, 68, 68, 0.14)',
+        border: 'rgba(239, 68, 68, 0.35)',
+        icon: 'alert-circle' as const,
+      };
+    }
+    return {
+      color: '#FF6B00',
+      bg: 'rgba(255, 107, 0, 0.14)',
+      border: 'rgba(255, 107, 0, 0.35)',
+      icon: 'information-circle' as const,
+    };
+  };
+
+  const accent = getPopupAccent();
 
   return (
     <View
@@ -216,9 +329,7 @@ const ResumeUploadScreen = ({ navigation }: any) => {
         },
       ]}
     >
-
       {/* Back Button */}
-
       <TouchableOpacity
         style={styles.backButton}
         onPress={() => navigation.goBack()}
@@ -231,7 +342,6 @@ const ResumeUploadScreen = ({ navigation }: any) => {
           color="#FFFFFF"
         />
       </TouchableOpacity>
-
 
       <Animated.View
         style={[
@@ -250,11 +360,8 @@ const ResumeUploadScreen = ({ navigation }: any) => {
           },
         ]}
       >
-
         {/* Top Titles */}
-
         <View style={styles.titleSection}>
-
           <Text style={styles.mainTitle}>
             Upload your Resume
           </Text>
@@ -263,14 +370,10 @@ const ResumeUploadScreen = ({ navigation }: any) => {
             Our AI will analyze your profile{'\n'}
             and build it automatically
           </Text>
-
         </View>
 
-
         {/* Upload Area */}
-
         <View style={styles.middleSection}>
-
           <TouchableOpacity
             style={[
               styles.uploadBox,
@@ -280,9 +383,7 @@ const ResumeUploadScreen = ({ navigation }: any) => {
             onPress={handleUploadResume}
             disabled={isUploading}
           >
-
             <View style={styles.iconCircle}>
-
               {isUploading ? (
                 <ActivityIndicator
                   size="large"
@@ -295,28 +396,21 @@ const ResumeUploadScreen = ({ navigation }: any) => {
                   color="#FF6B00"
                 />
               )}
-
             </View>
-
 
             <Text style={styles.uploadText}>
               {isUploading
-                ? 'Uploading Resume...'
+                ? 'Uploading & Analyzing...'
                 : 'Upload Resume'}
             </Text>
-
 
             <Text style={styles.formatText}>
               PDF, DOC, DOCX (Max 5MB)
             </Text>
-
           </TouchableOpacity>
 
-
           {/* Divider */}
-
           <View style={styles.dividerContainer}>
-
             <View style={styles.line} />
 
             <Text style={styles.orText}>
@@ -324,24 +418,22 @@ const ResumeUploadScreen = ({ navigation }: any) => {
             </Text>
 
             <View style={styles.line} />
-
           </View>
 
-
           {/* LinkedIn */}
-
           <TouchableOpacity
             style={styles.linkedinBtn}
             activeOpacity={0.8}
             disabled={isUploading}
             onPress={() => {
-              Alert.alert(
+              showPopup(
+                'info',
                 'Coming Soon',
-                'LinkedIn import will be integrated later.'
+                'Direct LinkedIn profile import will be available in the next update.',
+                'Got It'
               );
             }}
           >
-
             <FontAwesome
               name="linkedin-square"
               size={22}
@@ -351,36 +443,91 @@ const ResumeUploadScreen = ({ navigation }: any) => {
             <Text style={styles.linkedinText}>
               Import from LinkedIn
             </Text>
-
           </TouchableOpacity>
-
         </View>
 
-
         {/* Bottom Text */}
-
         <TouchableOpacity
           disabled={isUploading}
           activeOpacity={0.6}
+          onPress={() => navigation.navigate('ConnectProfiles')}
         >
           <Text style={styles.bottomText}>
             You can update it later
           </Text>
         </TouchableOpacity>
-
       </Animated.View>
 
+      {/* ========================================================= */}
+      {/* CUSTOM ANIMATED POPUP MODAL                               */}
+      {/* ========================================================= */}
+      <Modal
+        transparent
+        visible={popup.visible}
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={closePopup}
+      >
+        <Animated.View
+          style={[
+            styles.modalBackdrop,
+            { opacity: popupOpacity },
+          ]}
+        >
+          <Animated.View
+            style={[
+              styles.modalCard,
+              {
+                borderColor: accent.border,
+                transform: [{ scale: popupScale }],
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.modalIconBadge,
+                { backgroundColor: accent.bg },
+              ]}
+            >
+              <Ionicons
+                name={accent.icon}
+                size={36}
+                color={accent.color}
+              />
+            </View>
+
+            <Text style={styles.modalTitle}>
+              {popup.title}
+            </Text>
+
+            <Text style={styles.modalMessage}>
+              {popup.message}
+            </Text>
+
+            <TouchableOpacity
+              style={[
+                styles.modalButton,
+                { backgroundColor: accent.color },
+              ]}
+              activeOpacity={0.85}
+              onPress={closePopup}
+            >
+              <Text style={styles.modalButtonText}>
+                {popup.buttonText}
+              </Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </Animated.View>
+      </Modal>
     </View>
   );
 };
-
 
 // =============================================================
 // STYLES
 // =============================================================
 
 const styles = StyleSheet.create({
-
   mainContainer: {
     flex: 1,
     backgroundColor: '#050B14',
@@ -398,7 +545,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 25,
     marginTop: 10,
   },
-
 
   // -----------------------------------------------------------
   // Titles
@@ -423,7 +569,6 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontWeight: '500',
   },
-
 
   // -----------------------------------------------------------
   // Upload
@@ -452,8 +597,7 @@ const styles = StyleSheet.create({
   iconCircle: {
     width: 60,
     height: 60,
-    backgroundColor:
-      'rgba(255, 107, 0, 0.1)',
+    backgroundColor: 'rgba(255, 107, 0, 0.1)',
     borderRadius: 30,
     justifyContent: 'center',
     alignItems: 'center',
@@ -472,7 +616,6 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontWeight: '500',
   },
-
 
   // -----------------------------------------------------------
   // Divider
@@ -497,7 +640,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-
   // -----------------------------------------------------------
   // LinkedIn
   // -----------------------------------------------------------
@@ -520,7 +662,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-
   // -----------------------------------------------------------
   // Bottom
   // -----------------------------------------------------------
@@ -533,6 +674,72 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
   },
 
+  // -----------------------------------------------------------
+  // Custom Animated Modal Popup
+  // -----------------------------------------------------------
+
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 15, 0.78)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+  },
+
+  modalCard: {
+    width: '100%',
+    backgroundColor: '#0E1629',
+    borderRadius: 24,
+    borderWidth: 1.5,
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 22,
+    alignItems: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    elevation: 18,
+  },
+
+  modalIconBadge: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 18,
+  },
+
+  modalTitle: {
+    fontSize: 21,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+
+  modalMessage: {
+    fontSize: 14,
+    color: '#94A3B8',
+    textAlign: 'center',
+    lineHeight: 21,
+    marginBottom: 24,
+  },
+
+  modalButton: {
+    width: '100%',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+  },
+
+  modalButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
 });
 
 export default ResumeUploadScreen;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,8 @@ import {
   Image,
   TouchableOpacity,
   ScrollView,
-  Alert,
+  Animated,
+  Modal,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
@@ -38,6 +39,33 @@ const DegreeDetailScreen = ({ route, navigation }: any) => {
   const [enrolled, setEnrolled] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  const [popup, setPopup] = useState<{
+    visible: boolean;
+    type: 'success' | 'error';
+    title: string;
+    message: string;
+  }>({ visible: false, type: 'success', title: '', message: '' });
+
+  const popupOpacity = useRef(new Animated.Value(0)).current;
+  const popupScale = useRef(new Animated.Value(0.85)).current;
+
+  const showPopup = (type: 'success' | 'error', title: string, message: string) => {
+    popupOpacity.setValue(0);
+    popupScale.setValue(0.85);
+    setPopup({ visible: true, type, title, message });
+    Animated.parallel([
+      Animated.timing(popupOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+      Animated.spring(popupScale, { toValue: 1, tension: 65, friction: 8, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const closePopup = () => {
+    Animated.parallel([
+      Animated.timing(popupOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
+      Animated.timing(popupScale, { toValue: 0.9, duration: 150, useNativeDriver: true }),
+    ]).start(() => setPopup((prev) => ({ ...prev, visible: false })));
+  };
+
   if (!degree) {
     return (
       <View style={[styles.mainWrapper, { paddingTop: insets.top, justifyContent: 'center', alignItems: 'center' }]}>
@@ -55,13 +83,15 @@ const DegreeDetailScreen = ({ route, navigation }: any) => {
       setSubmitting(true);
       await enrollInDegree(degree.id);
       setEnrolled(true);
-      Alert.alert(
+      showPopup(
+        'success',
         'Application Sent!',
         `Your enrollment interest for ${degree.title} at ${degree.university} has been sent to the HR / Admissions team.`
       );
     } catch (err: any) {
-      Alert.alert(
-        'Error',
+      showPopup(
+        'error',
+        'Enrollment Failed',
         err?.response?.data?.detail || 'Could not submit enrollment right now.'
       );
     } finally {
@@ -163,6 +193,59 @@ const DegreeDetailScreen = ({ route, navigation }: any) => {
           </Text>
         </TouchableOpacity>
       </View>
+
+      <Modal
+        transparent
+        visible={popup.visible}
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={closePopup}
+      >
+        <Animated.View style={[styles.modalBackdrop, { opacity: popupOpacity }]}>
+          <Animated.View
+            style={[
+              styles.modalCard,
+              {
+                borderColor:
+                  popup.type === 'success'
+                    ? 'rgba(16, 185, 129, 0.35)'
+                    : 'rgba(239, 68, 68, 0.35)',
+                transform: [{ scale: popupScale }],
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.modalIconBadge,
+                {
+                  backgroundColor:
+                    popup.type === 'success'
+                      ? 'rgba(16, 185, 129, 0.14)'
+                      : 'rgba(239, 68, 68, 0.14)',
+                },
+              ]}
+            >
+              <Ionicons
+                name={popup.type === 'success' ? 'checkmark-circle' : 'alert-circle'}
+                size={36}
+                color={popup.type === 'success' ? '#10B981' : '#EF4444'}
+              />
+            </View>
+            <Text style={styles.modalTitle}>{popup.title}</Text>
+            <Text style={styles.modalMessage}>{popup.message}</Text>
+            <TouchableOpacity
+              style={[
+                styles.modalButton,
+                { backgroundColor: popup.type === 'success' ? '#10B981' : '#FF6B00' },
+              ]}
+              activeOpacity={0.85}
+              onPress={closePopup}
+            >
+              <Text style={styles.modalButtonText}>Got It</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </Animated.View>
+      </Modal>
     </View>
   );
 };
@@ -267,6 +350,58 @@ const styles = StyleSheet.create({
   emptyText: { color: '#94A3B8', fontSize: 14, marginBottom: 12 },
   backPill: { backgroundColor: '#FF6B00', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 },
   backPillText: { color: '#FFFFFF', fontWeight: '700' },
+
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 15, 0.78)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+  },
+  modalCard: {
+    width: '100%',
+    backgroundColor: '#0E1629',
+    borderRadius: 24,
+    borderWidth: 1.5,
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 22,
+    alignItems: 'center',
+    elevation: 18,
+  },
+  modalIconBadge: {
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  modalMessage: {
+    fontSize: 14,
+    color: '#94A3B8',
+    textAlign: 'center',
+    lineHeight: 21,
+    marginBottom: 22,
+  },
+  modalButton: {
+    width: '100%',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+  },
+  modalButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
 });
 
 export default DegreeDetailScreen;
